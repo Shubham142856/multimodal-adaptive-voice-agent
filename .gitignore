@@ -1,0 +1,32 @@
+# Environment variables & secrets
+.env
+*.env
+!.env.example
+
+# Python bytecode & cache
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+*.sqlite3
+
+# Local runtime & database cache
+data/chroma_db/
+graphify-out/cache/
+*.wav
+*.mp3
+*.ogg
+*.flac
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# IDE & OS & Agent state
+.vscode/
+.idea/
+.claude/
+.hurc-harness/
+.DS_Store
+Thumbs.db

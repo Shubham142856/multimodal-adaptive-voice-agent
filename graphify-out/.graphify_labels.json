@@ -1,0 +1,17 @@
+{
+  "0": "contracts.py",
+  "1": "MemoryStore",
+  "2": "ToolRegistry",
+  "3": "server.py",
+  "4": "Key Features (In Scope)",
+  "5": "Settings",
+  "6": "Multimodal Adaptive Voice Support Agent",
+  "7": "streamlit_app.py",
+  "8": "Implementation Plan — Multimodal Adaptive Voice Support Agent",
+  "9": "Project Guidelines — Multimodal Adaptive Voice Support Agent",
+  "10": "System Architecture — Multimodal Adaptive Voice Support Agent",
+  "11": "rules/graphify.md",
+  "12": "workflows/graphify.md",
+  "13": "src/__init__.py",
+  "14": "tests/__init__.py"
+}

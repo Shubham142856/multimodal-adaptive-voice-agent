@@ -1,0 +1,52 @@
+# ============================================================
+# Audio Customer Support Agent — Requirements
+# Completely free stack: Whisper STT + Ollama LLM + Edge TTS
+# ============================================================
+
+# ── Core API framework ─────────────────────────────────────────
+fastapi>=0.104.1
+uvicorn[standard]>=0.24.0
+python-multipart>=0.0.6     # required for UploadFile in FastAPI
+
+# ── STT: OpenAI Whisper (local, no API key) ───────────────────
+openai-whisper>=20231117
+# Whisper dependencies (usually installed automatically):
+# torch>=2.0.0
+# numpy>=1.24.0
+# tqdm
+
+# ── LLM: Ollama via direct HTTP (no SDK needed) ───────────────
+# Ollama itself is a standalone desktop app — install from:
+#   https://ollama.com/download
+# Then run: ollama pull llama3.2
+# No Python package needed — we call its REST API with urllib
+
+# ── RAG: ChromaDB + sentence-transformers ─────────────────────
+chromadb>=0.4.18
+sentence-transformers>=2.2.2
+
+# ── TTS: Edge TTS (free Microsoft voices, no API key) ─────────
+edge-tts>=6.1.9
+
+# ── HTTP / file handling ──────────────────────────────────────
+httpx>=0.25.0
+aiofiles>=23.2.1
+requests>=2.31.0
+
+# ── Environment & configuration ───────────────────────────────
+python-dotenv>=1.0.0
+pydantic>=2.5.0
+pydantic-settings>=2.1.0
+
+# ── Audio processing ──────────────────────────────────────────
+pydub>=0.25.1
+soundfile>=0.12.1
+numpy>=1.24.0
+
+# ── Streamlit UI ──────────────────────────────────────────────
+streamlit>=1.28.0
+sounddevice>=0.4.6
+
+# ── Development / testing ─────────────────────────────────────
+pytest>=7.4.3
+pytest-asyncio>=0.21.1
