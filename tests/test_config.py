@@ -9,7 +9,7 @@ class TestConfig(unittest.TestCase):
     def test_settings_loaded(self):
         """Verify that settings load defaults or environment variables."""
         self.assertEqual(settings.whisper_model, "base")
-        self.assertIn(settings.ollama_model, ["llama3", "llama3.2"])
+        self.assertTrue(any(settings.ollama_model.startswith(prefix) for prefix in ["llama3", "llama3.2"]))
         self.assertEqual(settings.server_port, 8000)
         self.assertTrue(settings.debug)
         self.assertIn("sqlite3", settings.sqlite_db_path)

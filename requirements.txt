@@ -1,6 +1,6 @@
 # ============================================================
 # Audio Customer Support Agent — Requirements
-# Completely free stack: Whisper STT + Ollama LLM + Edge TTS
+# Completely free stack: faster-whisper STT + Ollama LLM + Edge TTS
 # ============================================================
 
 # ── Core API framework ─────────────────────────────────────────
@@ -8,18 +8,17 @@ fastapi>=0.104.1
 uvicorn[standard]>=0.24.0
 python-multipart>=0.0.6     # required for UploadFile in FastAPI
 
-# ── STT: OpenAI Whisper (local, no API key) ───────────────────
-openai-whisper>=20231117
-# Whisper dependencies (usually installed automatically):
-# torch>=2.0.0
-# numpy>=1.24.0
-# tqdm
+# ── STT: faster-whisper (CTranslate2 backend, no API key) ─────
+faster-whisper>=1.0.0
+# Note: requires ffmpeg on PATH for audio decoding
+# Windows: winget install Gyan.FFmpeg
+# Linux:   sudo apt install ffmpeg
 
-# ── LLM: Ollama via direct HTTP (no SDK needed) ───────────────
+# ── LLM: Ollama via direct HTTP ───────────────────────────────
 # Ollama itself is a standalone desktop app — install from:
 #   https://ollama.com/download
-# Then run: ollama pull llama3.2
-# No Python package needed — we call its REST API with urllib
+# Then run: ollama pull llama3
+# No Python package needed — we call its REST API with httpx
 
 # ── RAG: ChromaDB + sentence-transformers ─────────────────────
 chromadb>=0.4.18
@@ -38,14 +37,16 @@ python-dotenv>=1.0.0
 pydantic>=2.5.0
 pydantic-settings>=2.1.0
 
-# ── Audio processing ──────────────────────────────────────────
+# ── Audio processing (Phase 2 & 3) ───────────────────────────
 pydub>=0.25.1
 soundfile>=0.12.1
 numpy>=1.24.0
+librosa>=0.10.0             # Phase 3: pitch/RMS/speaking-rate extraction
+praat-parselmouth>=0.4.3    # Phase 3: F0 extraction via Praat engine
 
 # ── Streamlit UI ──────────────────────────────────────────────
 streamlit>=1.28.0
-sounddevice>=0.4.6
+sounddevice>=0.4.6          # optional: microphone recording in Streamlit
 
 # ── Development / testing ─────────────────────────────────────
 pytest>=7.4.3

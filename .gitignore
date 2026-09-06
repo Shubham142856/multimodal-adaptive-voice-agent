@@ -12,7 +12,7 @@ __pycache__/
 
 # Local runtime & database cache
 data/chroma_db/
-graphify-out/cache/
+graphify-out/
 *.wav
 *.mp3
 *.ogg
@@ -28,5 +28,7 @@ env/
 .idea/
 .claude/
 .hurc-harness/
+**/.system_generated/
+**/scratch/
 .DS_Store
 Thumbs.db
