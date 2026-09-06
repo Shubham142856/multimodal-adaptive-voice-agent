@@ -72,17 +72,17 @@ class TestMemoryStore(unittest.TestCase):
             u_semantic=0.1,
             u_acoustic=0.08,
             u_retrieval=0.12,
-            u_policy=0.02,
             u_memory=0.04,
             composite_risk=0.09,
             recommended_route=ComputeBudgetRoute.FAST_PATH,
         )
-        self.store.log_uncertainty("call_888", turn_index=1, u=u, verdict_action="commit")
+        self.store.log_uncertainty("call_888", turn_index=1, u=u, verdict_action="commit", r_policy=0.02)
 
         logs = self.store.get_call_uncertainty_logs("call_888")
         self.assertEqual(len(logs), 1)
         self.assertEqual(logs[0]["route_chosen"], "fast_path")
         self.assertEqual(logs[0]["composite_risk"], 0.09)
+        self.assertEqual(logs[0]["u_policy"], 0.02)
 
 
 if __name__ == "__main__":

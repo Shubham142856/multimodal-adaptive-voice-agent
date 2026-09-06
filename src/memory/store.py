@@ -204,8 +204,16 @@ class MemoryStore:
             )
             return [dict(row) for row in cursor.fetchall()]
 
-    def log_uncertainty(self, call_id: str, turn_index: int, u: UncertaintyVector, verdict_action: str = "commit") -> None:
+    def log_uncertainty(
+        self,
+        call_id: str,
+        turn_index: int,
+        u: UncertaintyVector,
+        verdict_action: str = "commit",
+        r_policy: float = 0.0,
+    ) -> None:
         """Log turn-level uncertainty vector and decision audit."""
+        policy_val = getattr(u, "u_policy", r_policy)
         with self._get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute("""
@@ -220,7 +228,7 @@ class MemoryStore:
                 u.u_semantic,
                 u.u_acoustic,
                 u.u_retrieval,
-                u.u_policy,
+                policy_val,
                 u.u_memory,
                 u.composite_risk,
                 u.recommended_route.value if hasattr(u.recommended_route, "value") else str(u.recommended_route),
