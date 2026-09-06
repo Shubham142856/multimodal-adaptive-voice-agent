@@ -1,0 +1,6 @@
+{
+  "summary": "Implementation plan for Dual-Mode Inference Architecture (Local CPU Baseline vs. Hosted Acceleration) and Speaker-Thinker Turn-Taking (Immediate Acknowledgment / Filler Phrase). Preserves the local on-prem privacy-first core architecture while providing an opt-in hosted backend for high-throughput benchmarking.",
+  "updatedAt": "2026-09-03T15:56:02.268064900Z",
+  "requestFeedback": true,
+  "userFacing": true
+}

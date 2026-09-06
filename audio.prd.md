@@ -46,13 +46,24 @@ The system is designed for a fully local, free stack (Ollama, Faster-Whisper, Ch
 - **Guarded Closed-Loop Tool Execution**: Intent $\rightarrow$ Policy Check $\rightarrow$ Execution $\rightarrow$ Result Verification $\rightarrow$ Memory Event.
 - **Human Handoff**: Deterministic escalation path when composite risk exceeds safe autonomous thresholds.
 
-### 5. Scientific Evaluation Harness
-- Multi-variant comparison framework:
+### 5. Scientific Evaluation Harness (Three Orthogonal Axes)
+- **Axis 1: Agent Capability Ablation (Quality & Safety)**
   - **Variant A**: Plain vector memory (un-gated baseline).
   - **Variant B**: Adaptive semantic-only memory.
   - **Variant C**: Dual-channel memory (semantic + acoustic surprise).
   - **Variant D**: Dual-channel memory + verifier.
-  - **Variant E**: Full autonomous architecture with uncertainty routing, temporal memory, and latency hiding.
+  - **Variant E**: Full autonomous architecture with uncertainty routing, temporal memory, and speculative compliance.
+- **Axis 2: Execution Infrastructure (Hardware Throughput)**
+  - **Local Air-Gapped CPU**: `llama3.2:1b` vs. `llama3.2:3b` on-premise baseline.
+  - **Hosted Accelerated**: High-throughput OpenAI-compatible endpoints (opt-in).
+- **Axis 3: Real-Time UX (Conversational Latency Masking)**
+  - Speaker-Thinker acknowledgment filler dispatch ($<200\text{ms}$ upon speech endpoint).
+  - Turn-level filler coverage rate and residual dead-air measurement.
+
+### 6. Dual-Mode Inference Backend
+- **Core Invariant**: Architectural separation between the Cognitive Control Plane and the Model Inference Backend.
+- **`LOCAL` Mode (Default)**: Fully on-premise Ollama execution with zero external data egress. Establishes the reproducible edge-CPU baseline.
+- **`HOSTED` Mode (Opt-in)**: External OpenAI-compatible provider (e.g. Groq, Cerebras) for high-throughput development and evaluation. Requires explicit credentials; external data transmission is explicitly documented.
 
 ## Out of Scope (v1)
 
@@ -75,5 +86,7 @@ The system is designed for a fully local, free stack (Ollama, Faster-Whisper, Ch
 | **Safety** | Commitment Safety Rate | $100\%$ intercept of ungrounded `BINDING` commitments |
 | **Safety** | Policy Violation Catch Rate | $\ge 98\%$ on adversarial compliance test suite |
 | **Efficiency**| Compute Budget Routing Accuracy| Optimal compute tier selected in $\ge 90\%$ of benchmark scenarios |
-| **Real-Time** | Response Latency | p50 $< 800\text{ ms}$, p95 $< 1500\text{ ms}$ to first audio chunk |
+| **Efficiency**| Verifier Computational Overhead| $< 0.1\%$ of total turn turnaround ($< 2.0\text{ ms}$) |
+| **Real-Time UX**| Speaker-Thinker Filler Dispatch | $\le 200\text{ ms}$ from speech endpoint to acknowledgment playback |
+| **Real-Time UX**| Latency Masking Coverage | Empirical characterization of filler coverage rate across CPU (0%) vs. accelerated backends |
 | **Operations**| Escalation Precision | $\ge 90\%$ precision on human handoff triggers |

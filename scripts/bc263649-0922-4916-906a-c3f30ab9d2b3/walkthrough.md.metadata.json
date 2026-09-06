@@ -1,0 +1,5 @@
+{
+  "summary": "Walkthrough for Phase 6 implementation: Unified Compliance Gate on all three compute paths (including Fast Path bypass fix), adversarial regression tests, speculative latency-hiding metrics, 24-scenario benchmark with 100% routing accuracy. Updated to be internally consistent with accurate test counts and explicit documentation of the Fast Path fix and known limitations.",
+  "updatedAt": "2026-09-03T09:26:58.674238500Z",
+  "userFacing": true
+}
