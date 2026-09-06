@@ -29,19 +29,24 @@ class TestContracts(unittest.TestCase):
         self.assertTrue(segment.is_final)
 
     def test_uncertainty_vector_creation(self):
-        """Verify UncertaintyVector multi-factor score assignment."""
+        """Verify UncertaintyVector 5-component score assignment.
+
+        u_policy is intentionally absent — it moved to CognitiveState.r_policy
+        to preserve the U/R separation (see architecture decision, Phase 4A review).
+        """
         u = UncertaintyVector(
             u_asr=0.08,
             u_semantic=0.15,
             u_acoustic=0.10,
             u_retrieval=0.12,
-            u_policy=0.01,
             u_memory=0.05,
             composite_risk=0.11,
             recommended_route=ComputeBudgetRoute.FAST_PATH,
         )
         self.assertEqual(u.recommended_route, ComputeBudgetRoute.FAST_PATH)
         self.assertEqual(u.composite_risk, 0.11)
+        self.assertFalse(hasattr(u, "u_policy"),
+            "u_policy must not exist on UncertaintyVector — it lives on CognitiveState.r_policy")
 
     def test_temporal_memory_event_provenance(self):
         """Verify TemporalMemoryEvent supports provenance tags and variable decay."""

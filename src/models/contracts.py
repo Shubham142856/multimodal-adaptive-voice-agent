@@ -41,15 +41,75 @@ class TranscriptSegment(BaseModel):
 
 
 class UncertaintyVector(BaseModel):
-    """Multi-factor uncertainty decomposition for turn risk control."""
-    u_asr: float = Field(ge=0.0, le=1.0, description="1.0 - ASR token/endpoint confidence")
-    u_semantic: float = Field(ge=0.0, le=1.0, description="Semantic distance / novelty")
-    u_acoustic: float = Field(ge=0.0, le=1.0, description="Prosodic anomaly vs. baseline")
-    u_retrieval: float = Field(ge=0.0, le=1.0, description="Retrieval entropy / distance variance")
-    u_policy: float = Field(ge=0.0, le=1.0, description="Ambiguity against policy guardrails")
-    u_memory: float = Field(ge=0.0, le=1.0, description="Contradiction score against past facts")
-    composite_risk: float = Field(ge=0.0, le=1.0, description="Fused turn risk score")
+    """5-component uncertainty decomposition — measures epistemic confidence, not risk.
+
+    Intentionally excludes policy risk (r_policy), which is a separate categorical
+    gate on the risk side of CognitiveState. See architecture decision note in
+    audio.architecture.md §Uncertainty-vs-Risk Split.
+    """
+    u_asr: float = Field(ge=0.0, le=1.0, description="1 - mean(token_conf, endpoint_conf)")
+    u_semantic: float = Field(ge=0.0, le=1.0, description="Semantic novelty vs. caller memory cluster")
+    u_acoustic: float = Field(ge=0.0, le=1.0, description="Prosodic anomaly vs. per-caller baseline")
+    u_retrieval: float = Field(ge=0.0, le=1.0, description="Retrieval entropy over top-k distances")
+    u_memory: float = Field(ge=0.0, le=1.0, description="Contradiction score against tool-verified facts")
+    composite_risk: float = Field(ge=0.0, le=1.0, description="Weighted sum of 5 U components")
+    # Pure-uncertainty recommended route — may be overridden by r_policy gating in CognitiveState.
     recommended_route: ComputeBudgetRoute = ComputeBudgetRoute.NORMAL_PATH
+
+
+# Policy risk threshold below which Fast Path is permitted (maps to INFORMATIONAL tier)
+_R_POLICY_FAST_CEILING: float = 0.10
+# U_t ceiling for Fast Path (unchanged)
+_U_T_FAST_CEILING: float = 0.25
+# U_t floor for Deep Path (unchanged)
+_U_T_DEEP_FLOOR: float = 0.65
+
+
+class CognitiveState(BaseModel):
+    """Unified per-turn state bundling uncertainty (U) and policy risk (R).
+
+    ``r_policy`` is computed by PolicyScorer from the draft text and lives here
+    — not inside UncertaintyVector — because it measures *claim risk*, not
+    *epistemic uncertainty*. It gates routing independently: any r_policy >= 0.10
+    (RECOMMENDATION or above) forces at least a Normal-path Verifier pass,
+    regardless of how low U_t is.
+
+    ``operative_route`` is the authoritative routing decision.  Always read this,
+    never ``uncertainty.recommended_route``, when deciding which execution path to take.
+    """
+    uncertainty: UncertaintyVector
+    r_policy: float = Field(ge=0.0, le=1.0, description="PolicyScorer output — claim risk, not uncertainty")
+    caller_id: str = "unknown"
+    call_id: str = "unknown"
+    turn_index: int = 0
+
+    @property
+    def operative_route(self) -> ComputeBudgetRoute:
+        """f(U_t, r_policy) — the actual compute route for this turn.
+
+        Gating rules (in priority order):
+        1. U_t >= 0.65 OR u_memory >= 0.60 → Deep Path (high uncertainty or severe contradiction).
+        2. r_policy >= 0.10  →  minimum Normal (cheap Verifier pass required).
+        3. U_t >= 0.25  →  Normal.
+        4. r_policy < 0.10 AND U_t < 0.25  →  Fast (no Verifier).
+        """
+        u_t = self.uncertainty.composite_risk
+        if u_t >= _U_T_DEEP_FLOOR or self.uncertainty.u_memory >= 0.60:
+            return ComputeBudgetRoute.DEEP_PATH
+        if self.r_policy >= _R_POLICY_FAST_CEILING:
+            # Any policy risk at or above INFORMATIONAL boundary → Normal at minimum
+            return ComputeBudgetRoute.NORMAL_PATH
+        if u_t >= _U_T_FAST_CEILING:
+            return ComputeBudgetRoute.NORMAL_PATH
+        return ComputeBudgetRoute.FAST_PATH
+
+    @property
+    def fast_path_eligible(self) -> bool:
+        """True only when BOTH r_policy and U_t are below their Fast ceilings."""
+        return (
+            self.r_policy < _R_POLICY_FAST_CEILING
+            and self.uncertainty.composite_risk < _U_T_FAST_CEILING
+        )
 
 
 class TemporalMemoryEvent(BaseModel):
@@ -93,3 +153,5 @@ class VerifierVerdict(BaseModel):
     failed_checks: List[Literal["policy", "memory_consistency", "transcript_consistency", "unsupported_commitment"]] = Field(default_factory=list)
     rationale: str
     action: Literal["commit", "revise", "clarify", "escalate"] = "commit"
+    revised_text: Optional[str] = None
+    requires_human_escalation: bool = False
