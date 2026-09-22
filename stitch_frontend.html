@@ -1,0 +1,1216 @@
+<!DOCTYPE html>
+<html class="dark" lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>MAVA // Neural Voice Support Console</title>
+
+<!-- Tailwind & Fonts -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"/>
+
+<script id="tailwind-config">
+  tailwind.config = {
+    darkMode: "class",
+    theme: {
+      extend: {
+        colors: {
+          bg: {
+            base: "#08090C",
+            surface: "#0D0F14",
+            elevated: "#12151C",
+            panel: "rgba(18, 22, 30, 0.7)"
+          },
+          border: {
+            subtle: "rgba(255, 255, 255, 0.06)",
+            medium: "rgba(255, 255, 255, 0.12)",
+            active: "rgba(56, 189, 248, 0.4)"
+          },
+          cyan: {
+            400: "#38bdf8",
+            500: "#0ea5e9"
+          },
+          violet: {
+            400: "#a78bfa",
+            500: "#8b5cf6"
+          },
+          emerald: {
+            400: "#34d399",
+            500: "#10b981"
+          }
+        },
+        fontFamily: {
+          sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+          mono: ['JetBrains Mono', 'Menlo', 'monospace']
+        }
+      }
+    }
+  }
+</script>
+
+<style>
+  :root {
+    --dot-color: rgba(255, 255, 255, 0.04);
+  }
+  
+  body {
+    background-color: #08090C;
+    background-image: radial-gradient(var(--dot-color) 1px, transparent 1px);
+    background-size: 24px 24px;
+    color: #e2e8f0;
+    font-family: 'Inter', sans-serif;
+    letter-spacing: -0.01em;
+  }
+
+  /* Ultra-clean developer glassmorphism */
+  .pro-card {
+    background: rgba(13, 16, 23, 0.72);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 12px;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    position: relative;
+  }
+  .pro-card:hover {
+    border-color: rgba(255, 255, 255, 0.12);
+  }
+  .pro-card-glow {
+    border-color: rgba(56, 189, 248, 0.35);
+    box-shadow: 0 0 30px -5px rgba(56, 189, 248, 0.12);
+  }
+
+  /* Ambient gradient canopy */
+  .ambient-canopy {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 800px;
+    height: 350px;
+    background: radial-gradient(ellipse at 50% 0%, rgba(56, 189, 248, 0.08) 0%, rgba(139, 92, 246, 0.04) 50%, transparent 80%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Live audio pulse waves */
+  @keyframes fluidBreathe {
+    0%, 100% { transform: scale(1); filter: brightness(1); }
+    50% { transform: scale(1.05); filter: brightness(1.2); }
+  }
+  .fluid-breathe {
+    animation: fluidBreathe 4s infinite ease-in-out;
+  }
+
+  /* Equalizer rhythm */
+  @keyframes eqBounce {
+    0%, 100% { height: 4px; }
+    50% { height: 22px; }
+  }
+  .eq-bar {
+    animation: eqBounce 1.1s infinite ease-in-out;
+  }
+
+  /* Tabular numbers for engineering telemetry */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Sleek developer scrollbar */
+  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, 0.4); }
+</style>
+</head>
+
+<body class="h-screen w-full flex flex-col overflow-hidden selection:bg-cyan-500/20 selection:text-cyan-300">
+
+<!-- Top Ambient Radial Illumination -->
+<div class="ambient-canopy"></div>
+
+<!-- ======================================================== -->
+<!-- TOP HEADER // MAVA ARCHITECTURE STATUS HUD -->
+<!-- ======================================================== -->
+<header class="h-14 border-b border-border-subtle bg-bg-surface/70 backdrop-blur-xl px-6 flex items-center justify-between shrink-0 z-40">
+  <div class="flex items-center gap-5">
+    <!-- Brand Identity -->
+    <div class="flex items-center gap-2.5">
+      <div class="w-6 h-6 rounded-md bg-white/5 border border-white/10 flex items-center justify-center">
+        <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="9"/>
+          <path d="M12 3v18"/>
+          <path d="M3 12h18"/>
+        </svg>
+      </div>
+      <span class="font-bold text-sm tracking-wider text-white">MAVA <span class="text-white/40 font-normal">//</span> <span class="text-cyan-400 font-mono text-xs">OPERATIONS AGENT</span></span>
+      <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/30 text-cyan-300">v2.0-autonomous</span>
+    </div>
+
+    <div class="h-4 w-px bg-white/10 hidden sm:block"></div>
+
+    <!-- Active Pipeline Telemetry Status -->
+    <div class="hidden sm:flex items-center gap-4 text-xs font-mono text-white/60">
+      <div class="flex items-center gap-1.5">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span>ENGINE: <strong class="text-white/90">LOCAL OLLAMA</strong></span>
+      </div>
+      <div class="flex items-center gap-1.5 text-white/40">/</div>
+      <div>MODEL: <span class="text-cyan-400 font-medium">llama3.2:1b</span></div>
+      <div class="flex items-center gap-1.5 text-white/40">/</div>
+      <div>ECE: <span class="text-white/90 font-medium">0.2811</span></div>
+    </div>
+  </div>
+
+  <!-- Right Actions: Hands-Free Voice Pill & Session Stats -->
+  <div class="flex items-center gap-3">
+    <!-- Auto-Voice Mode Pill -->
+    <button id="toggle-voice-btn" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 font-mono text-xs hover:bg-cyan-500/20 transition-all cursor-pointer">
+      <span class="relative flex h-2 w-2">
+        <span id="voice-ping" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
+        <span id="voice-dot" class="relative inline-flex rounded-full h-2 w-2 bg-cyan-400"></span>
+      </span>
+      <span id="voice-pill-text">VOICE ACTIVATED</span>
+    </button>
+
+    <div class="h-4 w-px bg-white/10"></div>
+
+    <div class="font-mono text-xs text-white/50 tabular">
+      PORT: <span class="text-emerald-400">8000</span>
+    </div>
+  </div>
+</header>
+
+<!-- ======================================================== -->
+<!-- MAIN WORKSPACE // SPLIT STAGE -->
+<!-- ======================================================== -->
+<div class="flex-1 flex overflow-hidden relative z-10">
+
+  <!-- LEFT: CENTRAL VOICE INTERACTION STAGE (Hero + Dynamic Fluid Orb) -->
+  <main class="flex-1 flex flex-col p-6 overflow-y-auto space-y-6">
+    <div class="max-w-5xl mx-auto w-full flex-1 flex flex-col space-y-6">
+
+      <!-- ======================================================== -->
+      <!-- TOP INTERACTION HERO: ORGANIC FLUID MAVA ORB & TELEMETRY -->
+      <!-- ======================================================== -->
+      <section class="pro-card p-6 relative overflow-hidden flex flex-col md:flex-row items-center justify-between gap-6 min-h-[300px]">
+        
+        <!-- Left: Audio Stream Metrics -->
+        <div class="flex flex-col justify-between w-full md:w-1/3 h-full z-10">
+          <div>
+            <div class="flex items-center gap-2 mb-2 font-mono text-[11px] text-cyan-400 font-medium uppercase tracking-wider">
+              <svg class="w-3.5 h-3.5 animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                <line x1="12" y1="19" x2="12" y2="22"/>
+              </svg>
+              <span>Acoustic Session Active</span>
+            </div>
+            <h3 class="text-xl font-semibold text-white tracking-tight">Adaptive Audio Channel</h3>
+            <p id="caller-id-tag" class="font-mono text-xs text-white/50 mt-1">SESSION // caller_7720</p>
+          </div>
+
+          <!-- Central Timer & Dynamic Equalizer Spectrum -->
+          <div class="my-5">
+            <div id="call-timer" class="font-mono text-3xl font-bold text-white tabular tracking-tight mb-3">00:00</div>
+            
+            <!-- Real-Time Equalizer Bar Cluster -->
+            <div class="flex items-end gap-1 h-7 mb-3">
+              <div class="w-1 bg-cyan-400/80 rounded-full eq-bar" style="animation-delay: 0.1s"></div>
+              <div class="w-1 bg-cyan-400 rounded-full eq-bar" style="animation-delay: 0.25s"></div>
+              <div class="w-1 bg-violet-400 rounded-full eq-bar" style="animation-delay: 0.15s"></div>
+              <div class="w-1 bg-cyan-300 rounded-full eq-bar" style="animation-delay: 0.4s"></div>
+              <div class="w-1 bg-emerald-400 rounded-full eq-bar" style="animation-delay: 0.2s"></div>
+              <div class="w-1 bg-cyan-400/90 rounded-full eq-bar" style="animation-delay: 0.35s"></div>
+              <div class="w-1 bg-violet-400/80 rounded-full eq-bar" style="animation-delay: 0.3s"></div>
+              <div class="w-1 bg-cyan-400 rounded-full eq-bar" style="animation-delay: 0.45s"></div>
+              <div class="w-1 bg-emerald-400/80 rounded-full eq-bar" style="animation-delay: 0.18s"></div>
+              <div class="w-1 bg-cyan-300/80 rounded-full eq-bar" style="animation-delay: 0.28s"></div>
+            </div>
+
+            <!-- Sentiment Pill -->
+            <div id="sentiment-pill" class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-mono text-xs">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              <span id="sentiment-label">PROSODY: CALM</span>
+            </div>
+          </div>
+
+          <div class="text-[11px] font-mono text-white/40">
+            SPECULATIVE GATE: <span class="text-emerald-400 font-semibold">0.0ms HIDDEN</span>
+          </div>
+        </div>
+
+        <!-- Center: ORGANIC MAVA LIQUID ORB (Canvas Procedural Shader) -->
+        <div class="relative flex flex-col items-center justify-center w-full md:w-1/3 min-h-[220px] z-10">
+          <div class="relative w-48 h-48 flex items-center justify-center">
+            <!-- Fluid Glow Backdrop -->
+            <div id="orb-halo" class="absolute inset-0 rounded-full bg-cyan-500/15 blur-2xl transition-all duration-700"></div>
+            
+            <!-- Dynamic 2D Fluid Canvas -->
+            <canvas id="mava-orb-canvas" width="220" height="220" class="w-48 h-48 relative z-10"></canvas>
+            
+            <!-- Ambient Center Text -->
+            <div class="absolute bottom-[-14px] text-center pointer-events-none z-20">
+              <span id="orb-state-label" class="font-mono text-[10px] tracking-widest text-cyan-300 bg-bg-surface/90 border border-border-subtle px-2.5 py-0.5 rounded-full uppercase">
+                LISTENING
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Live Transcription Feed -->
+        <div class="w-full md:w-1/3 flex flex-col h-full bg-bg-surface/60 border border-border-subtle rounded-xl p-4 z-10">
+          <div class="flex items-center justify-between pb-2 mb-2 border-b border-white/5 font-mono text-[11px] text-white/50">
+            <span>LIVE CONVERSATIONAL STREAM</span>
+            <span class="text-emerald-400">LATENCY &lt; 50ms</span>
+          </div>
+          
+          <div id="transcript-container" class="flex-1 space-y-3 overflow-y-auto max-h-[190px] pr-1">
+            <div class="flex gap-2.5">
+              <span class="font-mono text-[10px] text-white/40 pt-1">00:01</span>
+              <div class="bg-white/5 border border-white/5 rounded-lg p-2.5 text-xs text-slate-300">
+                <span class="text-cyan-400 font-semibold font-mono">MAVA:</span> Ready. Speak naturally — I will auto-transcribe, route dynamically, and speak responses aloud.
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================================================== -->
+      <!-- DYNAMIC EXECUTION PATHWAYS MATRIX (3-Lane Telemetry) -->
+      <!-- ======================================================== -->
+      <section class="pro-card p-5">
+        <div class="flex items-center justify-between mb-4">
+          <h4 class="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+            <svg class="w-4 h-4 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect width="7" height="7" x="3" y="3" rx="1"/>
+              <rect width="7" height="7" x="14" y="3" rx="1"/>
+              <rect width="7" height="7" x="14" y="14" rx="1"/>
+              <rect width="7" height="7" x="3" y="14" rx="1"/>
+            </svg>
+            Cognitive Compute Budget Routing Rail
+          </h4>
+          <span class="font-mono text-[11px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 rounded">
+            ROUTER ACTIVE
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+          <!-- Fast Path -->
+          <div id="card-fast-path" class="p-3.5 rounded-lg bg-bg-surface/50 border border-border-subtle transition-all duration-300 relative overflow-hidden">
+            <div class="flex items-center justify-between mb-1.5">
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                <span class="text-xs font-semibold text-white font-mono">01 // FAST PATH</span>
+              </div>
+              <span id="badge-fast-path" class="font-mono text-[10px] text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded">&lt;150ms</span>
+            </div>
+            <p class="text-[11px] text-white/50">Zero-retrieval cache & direct policy synthesis</p>
+            <div id="lane-fast" class="absolute bottom-0 left-0 h-0.5 bg-emerald-400 w-0 transition-all duration-500"></div>
+          </div>
+
+          <!-- Normal Path -->
+          <div id="card-normal-path" class="p-3.5 rounded-lg bg-bg-surface/50 border border-border-subtle transition-all duration-300 relative overflow-hidden">
+            <div class="flex items-center justify-between mb-1.5">
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+                <span class="text-xs font-semibold text-white font-mono">02 // NORMAL PATH</span>
+              </div>
+              <span id="badge-normal-path" class="font-mono text-[10px] text-cyan-400 bg-cyan-500/10 px-1.5 py-0.5 rounded">Grounded RAG</span>
+            </div>
+            <p class="text-[11px] text-white/50">Semantic vector retrieval + policy grounding</p>
+            <div id="lane-normal" class="absolute bottom-0 left-0 h-0.5 bg-cyan-400 w-0 transition-all duration-500"></div>
+          </div>
+
+          <!-- Deep Path -->
+          <div id="card-deep-path" class="p-3.5 rounded-lg bg-bg-surface/50 border border-border-subtle transition-all duration-300 relative overflow-hidden">
+            <div class="flex items-center justify-between mb-1.5">
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-violet-400"></span>
+                <span class="text-xs font-semibold text-white font-mono">03 // DEEP PATH</span>
+              </div>
+              <span id="badge-deep-path" class="font-mono text-[10px] text-violet-400 bg-violet-500/10 px-1.5 py-0.5 rounded">Clarification</span>
+            </div>
+            <p class="text-[11px] text-white/50">Epistemic ambiguity detection ($U_t &gt; 0.30$)</p>
+            <div id="lane-deep" class="absolute bottom-0 left-0 h-0.5 bg-violet-400 w-0 transition-all duration-500"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================================================== -->
+      <!-- BOTTOM COMMAND DOCK // VOICE-FIRST INPUT -->
+      <!-- ======================================================== -->
+      <section class="pro-card p-4">
+        <!-- Live Voice Speech-to-Text Banner -->
+        <div id="live-voice-banner" class="hidden mb-3 p-2.5 rounded-lg bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-cyan-400 animate-ping"></span>
+            <span class="font-mono text-xs text-cyan-300 font-medium">VOICE CAPTURE:</span>
+            <span id="live-speech-text" class="text-xs text-white font-mono italic"></span>
+          </div>
+          <span id="silence-indicator" class="font-mono text-[11px] text-emerald-400">Auto-searching in 1.2s...</span>
+        </div>
+
+        <!-- Input Bar with Sleek Actions -->
+        <div class="flex items-center gap-3">
+          <!-- Big Sleek Mic Button -->
+          <button id="btn-mic-toggle" class="flex items-center justify-center w-11 h-11 rounded-xl bg-cyan-500/15 border border-cyan-500/40 text-cyan-400 hover:bg-cyan-500/25 transition-all cursor-pointer shrink-0">
+            <svg id="mic-svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" y1="19" x2="12" y2="22"/>
+            </svg>
+          </button>
+
+          <!-- Input Box (Real-time typed from voice) -->
+          <div class="relative flex-1">
+            <input id="prompt-input" type="text" placeholder="Speak freely (microphone active) or type prompt..." 
+                   class="w-full bg-bg-surface border border-border-subtle focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/50 rounded-xl px-4 py-2.5 text-sm text-white placeholder-white/30 outline-none transition-all font-sans font-normal"/>
+          </div>
+
+          <!-- Execute Button -->
+          <button id="btn-submit" class="px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-xs transition-all cursor-pointer shrink-0 flex items-center gap-1.5">
+            <span>RUN</span>
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <path d="M5 12h14"/>
+              <path d="m12 5 7 7-7 7"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Operational Case Scenario Seeds -->
+        <div class="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-white/5">
+          <span class="font-mono text-[10px] text-white/40 uppercase">Case Scenarios:</span>
+          <button onclick="injectOperationalCase('C4521', 'I was charged $149.99 for order A81, but it says payment pending. I want a refund.')" class="font-mono text-[11px] px-2.5 py-1 rounded-md bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 transition-all cursor-pointer flex items-center gap-1">
+            <span>💳</span> Billing Mismatch (A81)
+          </button>
+          <button onclick="injectOperationalCase('C1001', 'Where is my order ORD-123 and when will it be delivered?')" class="font-mono text-[11px] px-2.5 py-1 rounded-md bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 transition-all cursor-pointer flex items-center gap-1">
+            <span>📦</span> Delivery Status (ORD-123)
+          </button>
+          <button onclick="injectOperationalCase('C2200', 'Check the status of enterprise order ENT-007.')" class="font-mono text-[11px] px-2.5 py-1 rounded-md bg-violet-500/10 hover:bg-violet-500/20 text-violet-300 border border-violet-500/30 transition-all cursor-pointer flex items-center gap-1">
+            <span>🏢</span> Enterprise (ENT-007)
+          </button>
+          <button onclick="injectOperationalCase('C4521', 'There is an unauthorized transaction on my account, I suspect fraud!')" class="font-mono text-[11px] px-2.5 py-1 rounded-md bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 transition-all cursor-pointer flex items-center gap-1">
+            <span>🚨</span> Fraud Alert
+          </button>
+          <button onclick="injectOperationalCase('C1001', 'What is your standard return policy?')" class="font-mono text-[11px] px-2.5 py-1 rounded-md bg-white/5 hover:bg-white/10 text-white/70 border border-white/10 hover:border-cyan-500/30 transition-all cursor-pointer flex items-center gap-1">
+            <span>ℹ️</span> FAQ Policy
+          </button>
+          
+          <div class="ml-auto flex items-center gap-3 font-mono text-[11px]">
+            <button id="btn-audio-voice-toggle" class="text-white/50 hover:text-cyan-400 transition-colors cursor-pointer flex items-center gap-1">
+              <span id="voice-out-icon">🔊</span>
+              <span id="voice-out-text">Speech Out: On</span>
+            </button>
+            <button id="btn-reset-session" class="text-rose-400/80 hover:text-rose-300 transition-colors cursor-pointer">
+              Reset Session
+            </button>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- RIGHT: CASE OPERATIONS CONSOLE DRAWER -->
+  <aside class="hidden xl:flex flex-col w-96 border-l border-border-subtle bg-bg-surface/60 p-5 space-y-4 overflow-y-auto font-sans">
+    
+    <!-- Case Header & Status -->
+    <div class="space-y-2">
+      <div class="flex items-center justify-between font-mono text-xs">
+        <div class="flex items-center gap-2">
+          <div class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></div>
+          <span class="font-bold text-white uppercase tracking-wider text-[11px]">CASE OPERATIONS CONSOLE</span>
+        </div>
+        <span id="case-category-badge" class="px-2 py-0.5 rounded text-[10px] font-mono bg-white/5 border border-white/10 text-white/60 uppercase">STANDBY</span>
+      </div>
+
+      <div class="p-3 rounded-xl bg-bg-elevated border border-white/10 flex items-center justify-between">
+        <div>
+          <div class="text-[10px] font-mono text-white/40 uppercase">ACTIVE CASE</div>
+          <div id="case-id-badge" class="text-sm font-mono font-bold text-white tracking-wide">NO ACTIVE CASE</div>
+        </div>
+        <div>
+          <span id="case-status-badge" class="font-mono text-[10px] px-2.5 py-1 rounded-full font-semibold uppercase tracking-wider bg-white/5 text-white/50 border border-white/10">
+            IDLE
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Customer Selector & Dossier Card -->
+    <div class="p-3 rounded-xl bg-bg-elevated border border-white/10 space-y-2.5">
+      <div class="flex items-center justify-between">
+        <span class="text-[10px] font-mono text-white/50 uppercase font-semibold">CUSTOMER DOSSIER</span>
+        <select id="customer-select" class="bg-bg-surface border border-white/10 rounded-lg px-2 py-1 text-xs text-cyan-300 font-mono focus:outline-none focus:border-cyan-400 cursor-pointer">
+          <option value="C4521">C4521 — Rahul Verma</option>
+          <option value="C1001">C1001 — Priya Sharma</option>
+          <option value="C2200">C2200 — Arjun Nair</option>
+        </select>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2 text-center font-mono">
+        <div class="p-1.5 rounded-lg bg-bg-surface border border-white/5">
+          <div class="text-[9px] text-white/40">TIER</div>
+          <div id="cust-tier" class="text-xs font-bold text-amber-400">PREMIUM</div>
+        </div>
+        <div class="p-1.5 rounded-lg bg-bg-surface border border-white/5">
+          <div class="text-[9px] text-white/40">LTV</div>
+          <div id="cust-ltv" class="text-xs font-bold text-white">$14,820</div>
+        </div>
+        <div class="p-1.5 rounded-lg bg-bg-surface border border-white/5">
+          <div class="text-[9px] text-white/40">OPEN CASES</div>
+          <div id="cust-open-cases" class="text-xs font-bold text-cyan-400">1</div>
+        </div>
+      </div>
+
+      <div class="text-[11px] text-white/60 space-y-0.5 pt-1 border-t border-white/5 font-mono">
+        <div class="flex justify-between"><span class="text-white/40">Name:</span> <span id="cust-name" class="text-white">Rahul Verma</span></div>
+        <div class="flex justify-between"><span class="text-white/40">Phone:</span> <span id="cust-phone" class="text-white/80">+91-98765-43210</span></div>
+        <div class="flex justify-between"><span class="text-white/40">Location:</span> <span id="cust-loc" class="text-white/80 text-[10px] truncate max-w-[180px]">Bangalore, KA</span></div>
+      </div>
+    </div>
+
+    <!-- Action Approval Card (BINDING Gate — shown dynamically) -->
+    <div id="approval-card" class="hidden p-3.5 rounded-xl bg-gradient-to-b from-amber-500/15 to-bg-elevated border-2 border-amber-500/50 shadow-lg shadow-amber-500/10 space-y-2.5">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+          <span class="font-mono text-[10px] font-bold text-amber-300 uppercase tracking-wider">BINDING ACTION APPROVAL</span>
+        </div>
+        <span class="px-1.5 py-0.5 rounded font-mono text-[9px] bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold">APPROVAL REQUIRED</span>
+      </div>
+
+      <div class="space-y-1 text-xs">
+        <div class="font-mono text-white text-xs font-semibold" id="approval-tool-name">Tool: request_refund</div>
+        <div class="text-white/80 text-xs" id="approval-summary">Refund $149.99 for order A81</div>
+      </div>
+
+      <div class="p-2 rounded-lg bg-bg-surface/80 border border-white/10 space-y-1 text-[11px] font-mono">
+        <div class="flex justify-between items-center">
+          <span class="text-white/50">Evidence Citation:</span>
+          <span id="approval-evidence-id" class="text-cyan-400 font-semibold">EVT-A81-VERIFIED</span>
+        </div>
+        <div class="flex justify-between items-center">
+          <span class="text-white/50">Provenance:</span>
+          <span class="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[10px]">tool_verified</span>
+        </div>
+      </div>
+
+      <div class="flex gap-2 pt-1">
+        <button id="btn-approve-action" class="flex-1 py-2 px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold font-mono text-xs transition-all flex items-center justify-center gap-1 cursor-pointer shadow-md shadow-emerald-500/20">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+          <span>APPROVE</span>
+        </button>
+        <button id="btn-reject-action" class="py-2 px-3 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 font-mono text-xs transition-all flex items-center justify-center gap-1 cursor-pointer">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          <span>REJECT</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Live Investigation Timeline -->
+    <div class="space-y-2 flex-1 flex flex-col min-h-0">
+      <div class="flex items-center justify-between font-mono text-xs text-white/60">
+        <span class="font-bold text-white uppercase tracking-wider text-[11px]">INVESTIGATION TIMELINE</span>
+        <span id="timeline-step-count" class="text-cyan-400 text-[10px]">0 steps</span>
+      </div>
+
+      <div id="case-timeline-container" class="space-y-2 overflow-y-auto flex-1 max-h-[380px] pr-1">
+        <div class="p-3 rounded-lg bg-bg-elevated border border-white/5 text-center text-xs text-white/40 font-mono">
+          Ready for operational customer case.<br>Submit query to start loop.
+        </div>
+      </div>
+    </div>
+
+    <!-- Compliance Shield Status (Compact) -->
+    <div class="p-2.5 rounded-lg bg-bg-elevated border border-white/5 flex items-center justify-between font-mono text-xs">
+      <div class="flex items-center gap-1.5">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+        <span class="text-white/60 text-[11px]">COMPLIANCE GATE</span>
+      </div>
+      <span id="verif-risk-badge" class="text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+        ENFORCING
+      </span>
+    </div>
+
+  </aside>
+
+</div>
+
+<!-- ======================================================== -->
+<!-- SCRIPT: PROCEDURAL MAVA FLUID ORB + LIVE VOICE ENGINE -->
+<!-- ======================================================== -->
+<script>
+(() => {
+  const apiBase = window.location.origin.includes(':8000') ? window.location.origin : 'http://127.0.0.1:8000';
+  let callSeconds = 0;
+  let isVoiceListening = true;
+  let isAgentSpeaking = false;
+  let audioSpeechEnabled = true;
+  let silenceTimer = null;
+  let accumulatedTranscript = '';
+  
+  const CUSTOMERS_DB = {
+    "C4521": {
+      name: "Rahul Verma",
+      tier: "Premium",
+      phone: "+91-98765-43210",
+      email: "rahul.verma@example.com",
+      address: "Bangalore, KA",
+      ltv: "$14,820",
+      openCases: 1
+    },
+    "C1001": {
+      name: "Priya Sharma",
+      tier: "Standard",
+      phone: "+91-87654-32109",
+      email: "priya.sharma@example.com",
+      address: "New Delhi, DL",
+      ltv: "$3,200",
+      openCases: 0
+    },
+    "C2200": {
+      name: "Arjun Nair",
+      tier: "Enterprise",
+      phone: "+91-76543-21098",
+      email: "arjun.nair@example.com",
+      address: "Hyderabad, TS",
+      ltv: "$89,000",
+      openCases: 2
+    }
+  };
+
+  let activeCustomerId = 'C4521';
+  let currentCaseId = null;
+  let currentPendingAction = null;
+
+  const callerIdTag = document.getElementById('caller-id-tag');
+  if (callerIdTag) callerIdTag.innerText = `SESSION // ${activeCustomerId}`;
+
+  function selectCustomer(cid) {
+    activeCustomerId = cid;
+    const cust = CUSTOMERS_DB[cid] || CUSTOMERS_DB['C4521'];
+    const tierEl = document.getElementById('cust-tier');
+    if (tierEl) {
+      tierEl.innerText = cust.tier.toUpperCase();
+      tierEl.className = cust.tier === 'Premium' ? 'text-xs font-bold text-amber-400' : (cust.tier === 'Enterprise' ? 'text-xs font-bold text-violet-400' : 'text-xs font-bold text-cyan-400');
+    }
+    const ltvEl = document.getElementById('cust-ltv');
+    if (ltvEl) ltvEl.innerText = cust.ltv;
+    const openCasesEl = document.getElementById('cust-open-cases');
+    if (openCasesEl) openCasesEl.innerText = cust.openCases;
+    const nameEl = document.getElementById('cust-name');
+    if (nameEl) nameEl.innerText = cust.name;
+    const phoneEl = document.getElementById('cust-phone');
+    if (phoneEl) phoneEl.innerText = cust.phone;
+    const locEl = document.getElementById('cust-loc');
+    if (locEl) locEl.innerText = cust.address;
+    if (callerIdTag) callerIdTag.innerText = `SESSION // ${cid}`;
+  }
+
+  const customerSelect = document.getElementById('customer-select');
+  if (customerSelect) {
+    customerSelect.addEventListener('change', (e) => {
+      selectCustomer(e.target.value);
+    });
+  }
+
+  // 1. Session Duration Counter
+  setInterval(() => {
+    callSeconds++;
+    const m = String(Math.floor(callSeconds / 60)).padStart(2, '0');
+    const s = String(callSeconds % 60).padStart(2, '0');
+    document.getElementById('call-timer').innerText = `${m}:${s}`;
+  }, 1000);
+
+  // ========================================================
+  // 2. PROCEDURAL ORGANIC FLUID MAVA ORB (Liquid Shader Math)
+  // ========================================================
+  const orbCanvas = document.getElementById('mava-orb-canvas');
+  const orbCtx = orbCanvas.getContext('2d');
+  const orbHalo = document.getElementById('orb-halo');
+  const orbStateLabel = document.getElementById('orb-state-label');
+  
+  let orbPhase = 0;
+  let audioEnergy = 0.15; // Modulated dynamically by voice
+  let targetEnergy = 0.15;
+
+  function drawMavaOrb() {
+    requestAnimationFrame(drawMavaOrb);
+    orbPhase += 0.035;
+    audioEnergy += (targetEnergy - audioEnergy) * 0.08;
+
+    const w = orbCanvas.width;
+    const h = orbCanvas.height;
+    const cx = w / 2;
+    const cy = h / 2;
+
+    orbCtx.clearRect(0, 0, w, h);
+
+    // Dynamic color gradient selection based on system state
+    let primaryGradColor, secondaryGradColor;
+    if (isAgentSpeaking) {
+      primaryGradColor = 'rgba(168, 85, 247, '; // Violet
+      secondaryGradColor = 'rgba(99, 102, 241, '; // Indigo
+      targetEnergy = 0.6 + Math.sin(orbPhase * 4) * 0.3;
+      orbHalo.style.backgroundColor = 'rgba(168, 85, 247, 0.25)';
+      orbStateLabel.innerText = '🔊 MAVA SPEAKING';
+      orbStateLabel.className = 'font-mono text-[10px] tracking-widest text-violet-300 bg-bg-surface/90 border border-violet-500/40 px-2.5 py-0.5 rounded-full uppercase';
+    } else if (isVoiceListening) {
+      primaryGradColor = 'rgba(56, 189, 248, '; // Cyan
+      secondaryGradColor = 'rgba(16, 185, 129, '; // Emerald
+      orbHalo.style.backgroundColor = 'rgba(56, 189, 248, 0.18)';
+      orbStateLabel.innerText = '🎙️ LISTENING';
+      orbStateLabel.className = 'font-mono text-[10px] tracking-widest text-cyan-300 bg-bg-surface/90 border border-cyan-500/40 px-2.5 py-0.5 rounded-full uppercase';
+    } else {
+      primaryGradColor = 'rgba(100, 116, 139, '; // Slate
+      secondaryGradColor = 'rgba(71, 85, 105, ';
+      targetEnergy = 0.05;
+      orbHalo.style.backgroundColor = 'rgba(100, 116, 139, 0.08)';
+      orbStateLabel.innerText = 'PAUSED';
+      orbStateLabel.className = 'font-mono text-[10px] tracking-widest text-white/50 bg-bg-surface/90 border border-border-subtle px-2.5 py-0.5 rounded-full uppercase';
+    }
+
+    // Outer Harmonic Wave Ring
+    orbCtx.save();
+    orbCtx.beginPath();
+    const baseRadius = 56 + (audioEnergy * 28);
+    for (let angle = 0; angle < Math.PI * 2; angle += 0.05) {
+      const offset = Math.sin(angle * 4 + orbPhase * 1.5) * (6 * audioEnergy) + 
+                     Math.cos(angle * 6 - orbPhase * 2) * (4 * audioEnergy);
+      const r = baseRadius + offset;
+      const x = cx + Math.cos(angle) * r;
+      const y = cy + Math.sin(angle) * r;
+      if (angle === 0) orbCtx.moveTo(x, y);
+      else orbCtx.lineTo(x, y);
+    }
+    orbCtx.closePath();
+    const gradOuter = orbCtx.createRadialGradient(cx, cy, 10, cx, cy, baseRadius + 15);
+    gradOuter.addColorStop(0, primaryGradColor + '0.8)');
+    gradOuter.addColorStop(0.6, secondaryGradColor + '0.4)');
+    gradOuter.addColorStop(1, primaryGradColor + '0)');
+    orbCtx.fillStyle = gradOuter;
+    orbCtx.fill();
+    orbCtx.restore();
+
+    // Inner Core Plasma Sphere
+    orbCtx.save();
+    orbCtx.beginPath();
+    const coreRadius = 34 + (audioEnergy * 14);
+    for (let angle = 0; angle < Math.PI * 2; angle += 0.08) {
+      const offset = Math.cos(angle * 3 - orbPhase * 2.5) * (4 * audioEnergy);
+      const r = coreRadius + offset;
+      const x = cx + Math.cos(angle) * r;
+      const y = cy + Math.sin(angle) * r;
+      if (angle === 0) orbCtx.moveTo(x, y);
+      else orbCtx.lineTo(x, y);
+    }
+    orbCtx.closePath();
+    const gradCore = orbCtx.createRadialGradient(cx, cy, 0, cx, cy, coreRadius);
+    gradCore.addColorStop(0, '#ffffff');
+    gradCore.addColorStop(0.4, primaryGradColor + '0.9)');
+    gradCore.addColorStop(1, secondaryGradColor + '0.3)');
+    orbCtx.fillStyle = gradCore;
+    orbCtx.shadowColor = isAgentSpeaking ? '#a78bfa' : '#38bdf8';
+    orbCtx.shadowBlur = 20;
+    orbCtx.fill();
+    orbCtx.restore();
+  }
+  drawMavaOrb();
+
+  // ========================================================
+  // 3. CONTINUOUS SPEECH-TO-TEXT & AUTO-SEARCH ENGINE
+  // ========================================================
+  const promptInput = document.getElementById('prompt-input');
+  const liveVoiceBanner = document.getElementById('live-voice-banner');
+  const liveSpeechText = document.getElementById('live-speech-text');
+  const silenceIndicator = document.getElementById('silence-indicator');
+  const toggleVoiceBtn = document.getElementById('toggle-voice-btn');
+  const voicePing = document.getElementById('voice-ping');
+  const voiceDot = document.getElementById('voice-dot');
+  const voicePillText = document.getElementById('voice-pill-text');
+
+  let recognition = null;
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  if (SpeechRecognition) {
+    recognition = new SpeechRecognition();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = 'en-US';
+
+    recognition.onstart = () => {
+      isVoiceListening = true;
+      voicePing.classList.remove('hidden');
+      voiceDot.className = 'relative inline-flex rounded-full h-2 w-2 bg-cyan-400';
+      voicePillText.innerText = 'VOICE ACTIVATED';
+    };
+
+    recognition.onresult = (e) => {
+      if (isAgentSpeaking) return; // Disregard agent's own speech
+
+      let interim = '';
+      for (let i = e.resultIndex; i < e.results.length; ++i) {
+        if (e.results[i].isFinal) {
+          accumulatedTranscript += e.results[i][0].transcript + ' ';
+        } else {
+          interim += e.results[i][0].transcript;
+        }
+      }
+
+      const spokenQuery = (accumulatedTranscript + interim).trim();
+      if (spokenQuery.length > 0) {
+        // Real-time voice typing
+        promptInput.value = spokenQuery;
+        liveVoiceBanner.classList.remove('hidden');
+        liveSpeechText.innerText = `"${spokenQuery}"`;
+        targetEnergy = 0.9;
+
+        // Auto-search countdown trigger after 1.2s of silence
+        if (silenceTimer) clearTimeout(silenceTimer);
+        silenceIndicator.innerText = 'Auto-submitting in 1.2s...';
+
+        silenceTimer = setTimeout(() => {
+          if (promptInput.value.trim().length > 0) {
+            const queryToSend = promptInput.value.trim();
+            accumulatedTranscript = '';
+            liveVoiceBanner.classList.add('hidden');
+            window.executeVoiceQuery(queryToSend);
+            promptInput.value = '';
+          }
+        }, 1200);
+      }
+    };
+
+    recognition.onerror = (err) => {
+      console.log('Speech API Notice:', err.error);
+    };
+
+    recognition.onend = () => {
+      if (isVoiceListening && !isAgentSpeaking) {
+        try { recognition.start(); } catch (err) {}
+      }
+    };
+
+    // Begin continuous listening
+    try { recognition.start(); } catch (err) {}
+  }
+
+  // Toggle Voice Active/Inactive
+  toggleVoiceBtn.addEventListener('click', () => {
+    isVoiceListening = !isVoiceListening;
+    if (isVoiceListening) {
+      voicePing.classList.remove('hidden');
+      voiceDot.className = 'relative inline-flex rounded-full h-2 w-2 bg-cyan-400';
+      voicePillText.innerText = 'VOICE ACTIVATED';
+      if (recognition) try { recognition.start(); } catch (e) {}
+    } else {
+      voicePing.classList.add('hidden');
+      voiceDot.className = 'relative inline-flex rounded-full h-2 w-2 bg-white/30';
+      voicePillText.innerText = 'VOICE PAUSED';
+      if (recognition) recognition.stop();
+    }
+  });
+
+  // ========================================================
+  // 4. CASE OPERATIONS CONTROLLER & TIMELINE ENGINE
+  // ========================================================
+
+  function setCaseStatus(status) {
+    const badge = document.getElementById('case-status-badge');
+    if (!badge) return;
+    const s = (status || 'IDLE').toUpperCase();
+    badge.innerText = s.replace('_', ' ');
+
+    if (s === 'ACTION_REQUIRED') {
+      badge.className = 'font-mono text-[10px] px-2.5 py-1 rounded-full font-bold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/50 animate-pulse';
+    } else if (s === 'RESOLVED') {
+      badge.className = 'font-mono text-[10px] px-2.5 py-1 rounded-full font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+    } else if (s === 'INVESTIGATING' || s === 'VERIFYING') {
+      badge.className = 'font-mono text-[10px] px-2.5 py-1 rounded-full font-bold uppercase tracking-wider bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 animate-pulse';
+    } else if (s === 'ESCALATED') {
+      badge.className = 'font-mono text-[10px] px-2.5 py-1 rounded-full font-bold uppercase tracking-wider bg-rose-500/20 text-rose-300 border border-rose-500/40';
+    } else {
+      badge.className = 'font-mono text-[10px] px-2.5 py-1 rounded-full font-semibold uppercase tracking-wider bg-white/5 text-white/50 border border-white/10';
+    }
+  }
+
+  function renderTimeline(timeline) {
+    const container = document.getElementById('case-timeline-container');
+    const countBadge = document.getElementById('timeline-step-count');
+    if (!container) return;
+
+    if (!timeline || timeline.length === 0) {
+      container.innerHTML = `
+        <div class="p-3 rounded-lg bg-bg-elevated border border-white/5 text-center text-xs text-white/40 font-mono">
+          Ready for operational customer case.<br>Submit query to start loop.
+        </div>`;
+      if (countBadge) countBadge.innerText = '0 steps';
+      return;
+    }
+
+    if (countBadge) countBadge.innerText = `${timeline.length} events`;
+
+    container.innerHTML = timeline.map(ev => {
+      const isStep = ev.event_type === 'investigation_step';
+      const isApproval = ev.event_type === 'approval_request';
+      const isStatus = ev.event_type === 'status_change';
+
+      let provBadge = '';
+      if (ev.provenance === 'tool_verified') {
+        provBadge = `<span class="px-1.5 py-0.5 rounded text-[9px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">tool_verified</span>`;
+      } else if (ev.provenance === 'human_override') {
+        provBadge = `<span class="px-1.5 py-0.5 rounded text-[9px] font-mono bg-violet-500/10 text-violet-300 border border-violet-500/30">human_override</span>`;
+      } else if (ev.provenance === 'agent_inference') {
+        provBadge = `<span class="px-1.5 py-0.5 rounded text-[9px] font-mono bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">orchestrator</span>`;
+      }
+
+      let toolBadge = ev.tool_name ? `<span class="font-mono font-semibold text-white">${ev.tool_name}</span>` : '';
+      let evidenceBadge = ev.evidence_ref ? `<span class="text-[9px] font-mono text-cyan-400/80">${ev.evidence_ref}</span>` : '';
+
+      return `
+        <div class="p-2.5 rounded-lg bg-bg-elevated border border-white/5 text-xs space-y-1 hover:border-white/10 transition-all">
+          <div class="flex items-center justify-between text-[10px]">
+            <div class="flex items-center gap-1.5">
+              ${isStep ? '<span class="text-emerald-400 font-bold">⚡</span>' : (isApproval ? '<span class="text-amber-400">⚠️</span>' : '<span class="text-cyan-400">●</span>')}
+              ${toolBadge || `<span class="font-mono text-white/50 uppercase">${ev.event_type}</span>`}
+            </div>
+            <div class="flex items-center gap-1">
+              ${evidenceBadge}
+              ${provBadge}
+            </div>
+          </div>
+          <div class="text-[11px] text-white/80 leading-snug font-mono">${ev.description || ''}</div>
+        </div>
+      `;
+    }).join('');
+
+    container.scrollTop = container.scrollHeight;
+  }
+
+  window.executeVoiceQuery = async function(text) {
+    if (!text || !text.trim()) return;
+    const query = text.trim();
+    appendTranscript('OPERATOR', query, true);
+
+    // Typing bubble in transcript
+    const transContainer = document.getElementById('transcript-container');
+    const loadingId = 'typing-pulse';
+    const typingBubble = document.createElement('div');
+    typingBubble.id = loadingId;
+    typingBubble.className = 'flex gap-2.5';
+    typingBubble.innerHTML = `
+      <span class="font-mono text-[10px] text-white/40 pt-1">...</span>
+      <div class="bg-white/5 border border-white/5 rounded-lg p-2.5 text-xs text-cyan-400 flex items-center gap-1.5 font-mono">
+        <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-bounce"></span>
+        <span>Investigating case & operating business tools...</span>
+      </div>
+    `;
+    transContainer.appendChild(typingBubble);
+    transContainer.scrollTop = transContainer.scrollHeight;
+
+    setCaseStatus('INVESTIGATING');
+
+    try {
+      const res = await fetch(`${apiBase}/cases`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ customer_id: activeCustomerId, utterance: query })
+      });
+      const bubble = document.getElementById(loadingId);
+      if (bubble) bubble.remove();
+
+      if (res.ok) {
+        const data = await res.json();
+        currentCaseId = data.case_id;
+
+        // Update Case Header
+        const idBadge = document.getElementById('case-id-badge');
+        if (idBadge) idBadge.innerText = data.case_id;
+        const catBadge = document.getElementById('case-category-badge');
+        if (catBadge) catBadge.innerText = (data.category || 'general').toUpperCase();
+        setCaseStatus(data.status);
+
+        // Render timeline
+        renderTimeline(data.timeline);
+
+        // Handle BINDING approval gate
+        if (data.status === 'action_required' && data.pending_approval) {
+          currentPendingAction = data.pending_approval;
+          const approvalCard = document.getElementById('approval-card');
+          if (approvalCard) {
+            document.getElementById('approval-tool-name').innerText = `Tool: ${data.pending_approval.tool_name}`;
+            const amountStr = data.pending_approval.args?.amount ? ` ($${data.pending_approval.args.amount})` : '';
+            document.getElementById('approval-summary').innerText = `Proposed: ${data.pending_approval.tool_name}${amountStr}`;
+            const evRef = data.pending_approval.evidence_refs?.[0] || 'EVT-VERIFIED';
+            document.getElementById('approval-evidence-id').innerText = evRef;
+            approvalCard.classList.remove('hidden');
+          }
+
+          highlightPathway('deep_path', 850);
+          updateComplianceShield(0.9, 0.85, 'escalate');
+        } else {
+          const approvalCard = document.getElementById('approval-card');
+          if (approvalCard) approvalCard.classList.add('hidden');
+          currentPendingAction = null;
+          if (data.category === 'billing' || data.category === 'fraud') {
+            highlightPathway('deep_path', 600);
+            updateComplianceShield(0.6, 0.4, 'commit');
+          } else if (data.category === 'delivery' || data.category === 'technical') {
+            highlightPathway('normal_path', 380);
+            updateComplianceShield(0.2, 0.15, 'commit');
+          } else {
+            highlightPathway('fast_path', 120);
+            updateComplianceShield(0.05, 0.05, 'commit');
+          }
+        }
+
+        // Append MAVA's response to transcript and speak
+        appendTranscript('MAVA', data.agent_response, false);
+        speakAgentResponse(data.agent_response);
+
+      } else {
+        setCaseStatus('FAILED');
+        appendTranscript('MAVA', 'Case investigation error. Verify backend server on port 8000.', false);
+      }
+    } catch (err) {
+      const bubble = document.getElementById(loadingId);
+      if (bubble) bubble.remove();
+      setCaseStatus('ERROR');
+      appendTranscript('MAVA', 'Connection error to backend server on port 8000.', false);
+    }
+  };
+
+  // Wire Human Approval / Rejection Gate Buttons
+  const btnApprove = document.getElementById('btn-approve-action');
+  if (btnApprove) {
+    btnApprove.addEventListener('click', async () => {
+      if (!currentCaseId) return;
+      btnApprove.disabled = true;
+      btnApprove.innerText = 'APPROVING...';
+      try {
+        const res = await fetch(`${apiBase}/cases/${currentCaseId}/approve`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ approved_by: 'operator_console' })
+        });
+        if (res.ok) {
+          const d = await res.json();
+          setCaseStatus(d.status);
+          const approvalCard = document.getElementById('approval-card');
+          if (approvalCard) approvalCard.classList.add('hidden');
+          renderTimeline(d.timeline);
+          appendTranscript('MAVA', `✓ [APPROVED & EXECUTED] ${d.agent_response}`, false);
+          speakAgentResponse(d.agent_response);
+        } else {
+          alert('Approval error from server');
+        }
+      } catch (err) {
+        alert('Failed to connect to backend for approval');
+      } finally {
+        btnApprove.disabled = false;
+        btnApprove.innerHTML = `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg><span>APPROVE</span>`;
+      }
+    });
+  }
+
+  const btnReject = document.getElementById('btn-reject-action');
+  if (btnReject) {
+    btnReject.addEventListener('click', async () => {
+      if (!currentCaseId) return;
+      btnReject.disabled = true;
+      btnReject.innerText = 'REJECTING...';
+      try {
+        const res = await fetch(`${apiBase}/cases/${currentCaseId}/reject`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rejected_by: 'operator_console', reason: 'Operator rejected binding action' })
+        });
+        if (res.ok) {
+          const d = await res.json();
+          setCaseStatus(d.status);
+          const approvalCard = document.getElementById('approval-card');
+          if (approvalCard) approvalCard.classList.add('hidden');
+          renderTimeline(d.timeline);
+          appendTranscript('MAVA', `⚠ [REJECTED & ESCALATED] ${d.agent_response}`, false);
+          speakAgentResponse(d.agent_response);
+        }
+      } catch (err) {
+        alert('Failed to connect to backend for rejection');
+      } finally {
+        btnReject.disabled = false;
+        btnReject.innerHTML = `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg><span>REJECT</span>`;
+      }
+    });
+  }
+
+  // Highway Route Highlight
+  function highlightPathway(route, latencyMs) {
+    const cFast = document.getElementById('card-fast-path');
+    const cNorm = document.getElementById('card-normal-path');
+    const cDeep = document.getElementById('card-deep-path');
+    const lFast = document.getElementById('lane-fast');
+    const lNorm = document.getElementById('lane-normal');
+    const lDeep = document.getElementById('lane-deep');
+
+    [cFast, cNorm, cDeep].forEach(c => {
+      if (c) c.classList.remove('pro-card-glow', 'border-cyan-400/50', 'border-emerald-400/50', 'border-violet-400/50');
+    });
+    if (lFast) lFast.style.width = '0%';
+    if (lNorm) lNorm.style.width = '0%';
+    if (lDeep) lDeep.style.width = '0%';
+
+    if (route === 'fast_path' && cFast && lFast) {
+      cFast.classList.add('pro-card-glow', 'border-emerald-400/50');
+      lFast.style.width = '100%';
+    } else if (route === 'normal_path' && cNorm && lNorm) {
+      cNorm.classList.add('pro-card-glow', 'border-cyan-400/50');
+      lNorm.style.width = '100%';
+    } else if (route === 'deep_path' && cDeep && lDeep) {
+      cDeep.classList.add('pro-card-glow', 'border-violet-400/50');
+      lDeep.style.width = '100%';
+    }
+  }
+
+  // Compliance Shield Telemetry
+  function updateComplianceShield(risk, rPol, verdict) {
+    const badgeRisk = document.getElementById('verif-risk-badge');
+    if (!badgeRisk) return;
+
+    if (rPol > 0.5 || risk > 0.6) {
+      badgeRisk.className = 'text-[10px] text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/30';
+      badgeRisk.innerText = 'BINDING GATE ACTIVE';
+    } else {
+      badgeRisk.className = 'text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20';
+      badgeRisk.innerText = 'ENFORCING';
+    }
+  }
+
+  // Agent Speech Audio Synthesis
+  function speakAgentResponse(text) {
+    if (!audioSpeechEnabled || !('speechSynthesis' in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      isAgentSpeaking = true;
+      if (recognition) recognition.stop();
+
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.rate = 1.05;
+      utter.pitch = 1.0;
+
+      utter.onend = () => {
+        isAgentSpeaking = false;
+        if (isVoiceListening && recognition) {
+          try { recognition.start(); } catch (e) {}
+        }
+      };
+      utter.onerror = () => {
+        isAgentSpeaking = false;
+        if (isVoiceListening && recognition) try { recognition.start(); } catch (e) {}
+      };
+
+      window.speechSynthesis.speak(utter);
+    } catch (e) {
+      isAgentSpeaking = false;
+    }
+  }
+
+  // Append Turn into Transcript Feed
+  function appendTranscript(sender, text, isCaller) {
+    const container = document.getElementById('transcript-container');
+    if (!container) return;
+    const m = String(Math.floor(callSeconds / 60)).padStart(2, '0');
+    const s = String(callSeconds % 60).padStart(2, '0');
+
+    const turn = document.createElement('div');
+    turn.className = 'flex gap-2.5';
+    if (isCaller) {
+      turn.innerHTML = `
+        <span class="font-mono text-[10px] text-white/40 pt-1">${m}:${s}</span>
+        <div class="bg-cyan-500/10 border border-cyan-500/20 rounded-lg p-2.5 text-xs text-white max-w-[90%] ml-auto">
+          <span class="text-cyan-300 font-semibold font-mono">OPERATOR:</span> ${text}
+        </div>
+      `;
+    } else {
+      turn.innerHTML = `
+        <span class="font-mono text-[10px] text-white/40 pt-1">${m}:${s}</span>
+        <div class="bg-white/5 border border-white/10 rounded-lg p-2.5 text-xs text-slate-200 max-w-[90%]">
+          <span class="text-emerald-400 font-semibold font-mono">MAVA:</span> ${text}
+        </div>
+      `;
+    }
+    container.appendChild(turn);
+    container.scrollTop = container.scrollHeight;
+  }
+
+  // Operational Case Quick Inject
+  window.injectOperationalCase = function(cid, txt) {
+    if (customerSelect) {
+      customerSelect.value = cid;
+      selectCustomer(cid);
+    }
+    promptInput.value = txt;
+    window.executeVoiceQuery(txt);
+    promptInput.value = '';
+  };
+
+  // Backward-compat seed alias
+  window.injectPrompt = function(txt) {
+    promptInput.value = txt;
+    window.executeVoiceQuery(txt);
+    promptInput.value = '';
+  };
+
+  // Keyboard Execute
+  document.getElementById('btn-submit').addEventListener('click', () => {
+    if (promptInput.value.trim()) {
+      window.executeVoiceQuery(promptInput.value.trim());
+      promptInput.value = '';
+    }
+  });
+  promptInput.addEventListener('keypress', (e) => {
+    if (e.key === 'Enter' && promptInput.value.trim()) {
+      window.executeVoiceQuery(promptInput.value.trim());
+      promptInput.value = '';
+    }
+  });
+
+  // Audio Voice Toggle
+  document.getElementById('btn-audio-voice-toggle').addEventListener('click', () => {
+    audioSpeechEnabled = !audioSpeechEnabled;
+    document.getElementById('voice-out-text').innerText = audioSpeechEnabled ? 'Speech Out: On' : 'Speech Out: Muted';
+    if (!audioSpeechEnabled && window.speechSynthesis) window.speechSynthesis.cancel();
+  });
+
+  // Reset Session
+  document.getElementById('btn-reset-session').addEventListener('click', () => {
+    callSeconds = 0;
+    currentCaseId = null;
+    currentPendingAction = null;
+    setCaseStatus('IDLE');
+    const idBadge = document.getElementById('case-id-badge');
+    if (idBadge) idBadge.innerText = 'NO ACTIVE CASE';
+    const catBadge = document.getElementById('case-category-badge');
+    if (catBadge) catBadge.innerText = 'STANDBY';
+    const approvalCard = document.getElementById('approval-card');
+    if (approvalCard) approvalCard.classList.add('hidden');
+    renderTimeline([]);
+
+    document.getElementById('transcript-container').innerHTML = `
+      <div class="flex gap-2.5">
+        <span class="font-mono text-[10px] text-white/40 pt-1">00:01</span>
+        <div class="bg-white/5 border border-white/5 rounded-lg p-2.5 text-xs text-slate-300">
+          <span class="text-cyan-400 font-semibold font-mono">MAVA:</span> New operations session initiated. Ready for customer problem.
+        </div>
+      </div>
+    `;
+    highlightPathway('standby', 0);
+  });
+})();
+</script>
+
+</body>
+</html>

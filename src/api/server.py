@@ -1,4 +1,4 @@
-"""FastAPI backend server for health checks, tool calls, and memory exploration."""
+"""FastAPI backend server for health checks, tool calls, memory exploration, and agent case loop."""
 
 import base64
 import io
@@ -8,7 +8,7 @@ import os
 import logging
 
 import httpx
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 from fastapi import FastAPI, HTTPException, WebSocket, UploadFile, File
 from pydantic import BaseModel, Field
 
@@ -19,14 +19,36 @@ from src.tools.registry import tool_registry
 from src.audio.streaming_orchestrator import StreamingOrchestrator
 from src.audio.acoustic_analyzer import AcousticAnalyzer
 from src.uncertainty import UncertaintyController, TurnInput, ComputeBudgetRouter
+from src.agent import AgentOrchestrator, CaseManager
+from src.mcp.customer_server import router as customer_mcp_router
+from src.mcp.ticket_server import router as ticket_mcp_router
+from src.mcp.billing_server import router as billing_mcp_router
+from src.mcp.knowledge_server import router as knowledge_mcp_router
+
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 
 logger = logging.getLogger(__name__)
 
 app = FastAPI(
-    title="Multimodal Adaptive Voice Support Agent API",
-    version="0.1.0",
-    description="Backend API for local multimodal customer support agent.",
+    title="MAVA — Autonomous Customer Support Operations Agent API",
+    version="2.0.0",
+    description="Autonomous customer-support agent with case lifecycle, MCP tools, and approval gates.",
 )
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Mount MCP server sub-routers
+app.include_router(customer_mcp_router)
+app.include_router(ticket_mcp_router)
+app.include_router(billing_mcp_router)
+app.include_router(knowledge_mcp_router)
 
 # Initialize persistent stores and cognitive routing components
 memory_store = MemoryStore(settings.sqlite_db_path)
@@ -34,6 +56,10 @@ semantic_store = SemanticMemoryStore()
 uncertainty_controller = UncertaintyController()
 compute_router = ComputeBudgetRouter(semantic_store=semantic_store)
 acoustic_analyzer = AcousticAnalyzer()
+
+# Agent orchestrator (Phase 3+)
+agent_orchestrator = AgentOrchestrator(memory_store=memory_store)
+case_manager = CaseManager(memory_store=memory_store)
 
 
 class TextChatRequest(BaseModel):
@@ -50,6 +76,10 @@ class TextChatResponse(BaseModel):
     route_taken: Optional[str] = None
     composite_risk: Optional[float] = None
     r_policy: Optional[float] = None
+    verdict_action: Optional[str] = "none"
+    clarification_needed: Optional[bool] = False
+    uncertainty_u: Optional[float] = 0.0
+    gate_wait_time_ms: Optional[float] = 0.0
 
 
 class OrderLookupRequest(BaseModel):
@@ -70,7 +100,7 @@ async def root() -> Dict[str, Any]:
     """Root metadata."""
     return {
         "name": "Multimodal Adaptive Voice Support Agent",
-        "version": "0.1.0",
+        "version": "2.0.0",
         "status": "running",
         "mode": "fully_local",
     }
@@ -147,7 +177,45 @@ async def chat_text(req: TextChatRequest) -> TextChatResponse:
         route_taken=route_res.route_taken.value,
         composite_risk=cog_state.uncertainty.composite_risk,
         r_policy=cog_state.r_policy,
+        verdict_action=route_res.verdict.action if route_res.verdict else "commit",
+        clarification_needed=route_res.clarification_needed,
+        uncertainty_u=cog_state.uncertainty.composite_risk,
+        gate_wait_time_ms=0.0,
     )
+
+
+@app.get("/console")
+@app.get("/ui")
+async def serve_stitch_console():
+    """Serve the dynamic Stitch frontend console."""
+    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    stitch_path = os.path.join(repo_root, "stitch_frontend.html")
+    if os.path.exists(stitch_path):
+        return FileResponse(stitch_path, media_type="text/html")
+    raise HTTPException(status_code=404, detail="Stitch frontend file not found")
+
+
+@app.get("/api/eval/metrics")
+async def get_eval_metrics() -> Dict[str, Any]:
+    """Return latest benchmark and ablation evaluation results."""
+    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    eval_json = os.path.join(repo_root, "eval_results", "eval_report.json")
+    ablation_json = os.path.join(repo_root, "eval_results", "ablation_report.json")
+    res: Dict[str, Any] = {}
+    import json
+    if os.path.exists(eval_json):
+        try:
+            with open(eval_json, "r", encoding="utf-8") as f:
+                res["eval_report"] = json.load(f)
+        except Exception as e:
+            res["eval_error"] = str(e)
+    if os.path.exists(ablation_json):
+        try:
+            with open(ablation_json, "r", encoding="utf-8") as f:
+                res["ablation_report"] = json.load(f)
+        except Exception as e:
+            res["ablation_error"] = str(e)
+    return res
 
 
 @app.get("/callers/{caller_id}/events")
@@ -355,9 +423,169 @@ async def stream(ws: WebSocket):
     await ws.close()
 
 
+# ── Agent Case Lifecycle Endpoints (Phase 5) ────────────────────────────────
+
+class CreateCaseRequest(BaseModel):
+    customer_id: str
+    utterance: str
+    call_id: Optional[str] = None
+
+
+class ApproveActionRequest(BaseModel):
+    approved_by: str = "human_agent"
+
+
+class RejectActionRequest(BaseModel):
+    rejected_by: str = "human_agent"
+    reason: str = "Rejected by operator"
+
+
+class FollowUpRequest(BaseModel):
+    trigger_event: str
+    action: str
+    condition: Optional[str] = None
+    scheduled_at: Optional[str] = None
+
+
+@app.post("/cases", tags=["agent"])
+async def create_case(req: CreateCaseRequest) -> Dict[str, Any]:
+    """Create a new case and run the agent investigation loop.
+
+    The loop runs synchronously until it either resolves the case or
+    pauses for human approval (ACTION_REQUIRED state).
+    """
+    result = await agent_orchestrator.run_case(
+        customer_id=req.customer_id,
+        utterance=req.utterance,
+        call_id=req.call_id,
+    )
+    return result
+
+
+@app.get("/cases/{case_id}", tags=["agent"])
+async def get_case(case_id: str) -> Dict[str, Any]:
+    """Retrieve full case state including status and timeline."""
+    try:
+        case = case_manager.get_case(case_id)
+        timeline = case_manager.get_case_timeline(case_id)
+        return {"case": case, "timeline": timeline}
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"Case '{case_id}' not found.")
+
+
+@app.get("/cases/{case_id}/timeline", tags=["agent"])
+async def get_case_timeline(case_id: str) -> Dict[str, Any]:
+    """Return the ordered investigation timeline for a case."""
+    try:
+        timeline = case_manager.get_case_timeline(case_id)
+        return {"case_id": case_id, "events": timeline, "count": len(timeline)}
+    except Exception as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.post("/cases/{case_id}/approve", tags=["agent"])
+async def approve_case_action(case_id: str, req: ApproveActionRequest) -> Dict[str, Any]:
+    """Human approves a pending BINDING action for the case.
+
+    The agent orchestrator resumes, executes the approved tool with a
+    human_override evidence_ref, and transitions the case to RESOLVED.
+    """
+    try:
+        result = await agent_orchestrator.approve_and_continue(
+            case_id=case_id,
+            approved_by=req.approved_by,
+        )
+        return result
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"Case '{case_id}' not found.")
+
+
+@app.post("/cases/{case_id}/reject", tags=["agent"])
+async def reject_case_action(case_id: str, req: RejectActionRequest) -> Dict[str, Any]:
+    """Human rejects a pending BINDING action — case is escalated."""
+    try:
+        result = await agent_orchestrator.reject_action(
+            case_id=case_id,
+            rejected_by=req.rejected_by,
+            reason=req.reason,
+        )
+        return result
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"Case '{case_id}' not found.")
+
+
+@app.get("/cases/{case_id}/evidence", tags=["agent"])
+async def get_case_evidence(case_id: str) -> Dict[str, Any]:
+    """Return all tool-verified evidence records for a case."""
+    try:
+        case = case_manager.get_case(case_id)
+        # Pull tool_verified memory events for this case's call_id
+        events = memory_store.get_caller_events(case["customer_id"])
+        evidence = [
+            e for e in events
+            if e.get("provenance") == "tool_verified"
+        ]
+        return {"case_id": case_id, "evidence": evidence, "count": len(evidence)}
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"Case '{case_id}' not found.")
+
+
+@app.get("/customers/{customer_id}/cases", tags=["agent"])
+async def get_customer_cases(customer_id: str) -> Dict[str, Any]:
+    """Return all cases for a customer, most recent first."""
+    cases = case_manager.get_customer_cases(customer_id)
+    return {"customer_id": customer_id, "cases": cases, "count": len(cases)}
+
+
+@app.post("/cases/{case_id}/follow-up", tags=["agent"])
+async def schedule_follow_up(case_id: str, req: FollowUpRequest) -> Dict[str, Any]:
+    """Schedule a proactive follow-up task for a resolved case."""
+    try:
+        case = case_manager.get_case(case_id)
+        from datetime import datetime
+        now = req.scheduled_at or datetime.utcnow().isoformat()
+        with memory_store._get_connection() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO follow_up_tasks
+                    (case_id, customer_id, trigger_event, action, condition_expr, scheduled_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (case_id, case["customer_id"], req.trigger_event,
+                 req.action, req.condition, now),
+            )
+            conn.commit()
+            task_id = cur.lastrowid
+        return {"task_id": task_id, "case_id": case_id, "status": "scheduled",
+                "trigger_event": req.trigger_event, "action": req.action}
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"Case '{case_id}' not found.")
+
+
+@app.get("/mcp/status", tags=["mcp"])
+async def mcp_status() -> Dict[str, Any]:
+    """Health status for all MCP servers."""
+    from src.mcp.client import mcp_client
+    servers = ["customer", "ticket", "billing", "knowledge"]
+    statuses = []
+    for srv in servers:
+        status = await mcp_client.health_check(srv)
+        statuses.append(status)
+    return {"mcp_servers": statuses, "total": len(servers)}
+
+
+@app.get("/tools/list", tags=["tools"])
+async def list_registered_tools() -> Dict[str, Any]:
+    """List all registered tools with their risk tier annotations."""
+    return {"tools": tool_registry.list_tools(), "count": len(tool_registry.list_tools())}
+
+
 # ── Entrypoint ──────────────────────────────────────────────────────────────────
 # IMPORTANT: This block MUST stay at the bottom so all route decorators above
 # are registered before uvicorn.run() blocks the process.
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host=settings.server_host, port=settings.server_port)
+

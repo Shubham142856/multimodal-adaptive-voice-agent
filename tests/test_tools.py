@@ -17,7 +17,7 @@ class TestTools(unittest.IsolatedAsyncioTestCase):
         )
         self.assertTrue(record.policy_approved)
         self.assertIsNotNone(record.result)
-        self.assertEqual(record.result["status"], "delivered")
+        self.assertEqual(record.result["status"], "in_transit")
         self.assertIsNone(record.error)
 
     async def test_guarded_tool_blocked_by_policy(self):

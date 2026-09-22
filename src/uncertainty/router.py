@@ -116,7 +116,7 @@ class ComputeBudgetRouter:
             f"User: {query}\n"
             "Agent:"
         )
-        response_text = await self._query_llm(prompt, max_tokens=64, temperature=0.1)
+        response_text = await self._query_llm(prompt, max_tokens=256, temperature=0.1)
 
         # Unified Compliance Gate on Fast Path:
         # Prevents hallucinated binding promises or PII leaks from bypassing verification
@@ -167,7 +167,7 @@ class ComputeBudgetRouter:
             f"User: {query}\n"
             "Agent:"
         )
-        response_text = await self._query_llm(prompt, max_tokens=128, temperature=0.2)
+        response_text = await self._query_llm(prompt, max_tokens=384, temperature=0.2)
 
         # 2. Compliance & Commitment Verification
         # Normal path runs verification against policy, memory, and unsupported commitments
@@ -281,7 +281,7 @@ class ComputeBudgetRouter:
             f"User Statement: {query}\n"
             "Agent:"
         )
-        response_text = await self._query_llm(prompt, max_tokens=256, temperature=0.1)
+        response_text = await self._query_llm(prompt, max_tokens=512, temperature=0.1)
 
         # 4. Deep verification check
         verdict = self.verifier.verify(

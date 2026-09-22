@@ -122,7 +122,70 @@ class MemoryStore:
             );
             """)
 
+            # ── Phase 3+ Agent Loop Tables ─────────────────────────────────
+
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS cases (
+                case_id TEXT PRIMARY KEY,
+                customer_id TEXT NOT NULL,
+                call_id TEXT REFERENCES calls(call_id),
+                status TEXT DEFAULT 'open',
+                issue_type TEXT DEFAULT 'unknown',
+                utterance TEXT,
+                risk_level TEXT DEFAULT 'unknown',
+                next_action TEXT,
+                pending_tool TEXT,
+                pending_evidence_refs TEXT,
+                resolved_by TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS case_timeline_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                case_id TEXT REFERENCES cases(case_id),
+                event_type TEXT NOT NULL,
+                description TEXT NOT NULL,
+                provenance TEXT DEFAULT 'agent_inference',
+                tool_name TEXT,
+                evidence_ref TEXT,
+                metadata TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS follow_up_tasks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                case_id TEXT REFERENCES cases(case_id),
+                customer_id TEXT NOT NULL,
+                trigger_event TEXT NOT NULL,
+                action TEXT NOT NULL,
+                condition_expr TEXT,
+                scheduled_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                executed_at TIMESTAMP,
+                status TEXT DEFAULT 'pending'
+            );
+            """)
+
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS evidence_records (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                evidence_id TEXT UNIQUE NOT NULL,
+                case_id TEXT REFERENCES cases(case_id),
+                call_id TEXT REFERENCES calls(call_id),
+                tool_name TEXT NOT NULL,
+                provenance TEXT NOT NULL,
+                result_summary TEXT,
+                confidence REAL DEFAULT 1.0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """)
+
             conn.commit()
+
 
     def create_or_get_caller(self, caller_id: str, session_hash: str = "default_session") -> Dict[str, Any]:
         """Retrieve existing caller or initialize a new record."""

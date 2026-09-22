@@ -121,8 +121,9 @@ class TestInferenceFactory(unittest.TestCase):
     """Test get_inference_backend factory function and strict fail-closed policies."""
 
     def test_factory_defaults_to_local(self):
-        backend = get_inference_backend(backend_type=None)
-        self.assertIsInstance(backend, OllamaInferenceBackend)
+        with patch("src.inference.factory.settings.inference_backend", "local"):
+            backend = get_inference_backend(backend_type=None)
+            self.assertIsInstance(backend, OllamaInferenceBackend)
 
     def test_factory_explicit_local(self):
         backend = get_inference_backend(backend_type="local")

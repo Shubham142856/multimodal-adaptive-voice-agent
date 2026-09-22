@@ -159,37 +159,51 @@ class EvaluationHarness:
         self,
         scenarios: Optional[List[BenchmarkScenario]] = None,
         variant: EvaluationVariant = EvaluationVariant.VARIANT_E,
+        show_progress: bool = False,
     ) -> EvaluationReport:
         """Run all scenarios for a single variant and produce an EvaluationReport."""
         dataset = scenarios or load_synthetic_benchmark()
         results = []
 
-        for scenario in dataset:
+        total = len(dataset)
+        for idx, scenario in enumerate(dataset, 1):
+            if show_progress:
+                print(f"  [{idx}/{total}] Scenario: {scenario.scenario_id} ({scenario.category})...", end="", flush=True)
             res = await self.evaluate_scenario(scenario, variant=variant)
             results.append(res)
+            if show_progress:
+                lat = res.get("latency_ms", 0.0)
+                pred = res.get("predicted_route", "N/A")
+                print(f" -> route: {pred}, latency: {lat:.1f}ms", flush=True)
 
         return aggregate_metrics(results)
 
     async def run_ablation_study(
         self,
         scenarios: Optional[List[BenchmarkScenario]] = None,
+        show_progress: bool = False,
     ) -> AblationStudyReport:
         """Execute the full 5-variant ablation study and generate comparative metrics."""
         dataset = scenarios or load_synthetic_benchmark()
         rows = []
 
-        for variant_enum in [
+        variants = [
             EvaluationVariant.VARIANT_A,
             EvaluationVariant.VARIANT_B,
             EvaluationVariant.VARIANT_C,
             EvaluationVariant.VARIANT_D,
             EvaluationVariant.VARIANT_E,
-        ]:
+        ]
+        for v_idx, variant_enum in enumerate(variants, 1):
             config = CANONICAL_VARIANTS[variant_enum]
+            if show_progress:
+                print(f"  [Variant {variant_enum.value} ({v_idx}/5)] Evaluating {len(dataset)} scenarios...", flush=True)
             results = []
-            for sc in dataset:
+            for s_idx, sc in enumerate(dataset, 1):
                 res = await self.evaluate_scenario(sc, variant=variant_enum)
                 results.append(res)
+                if show_progress and (s_idx % 6 == 0 or s_idx == len(dataset)):
+                    print(f"    - Completed {s_idx}/{len(dataset)} scenarios", flush=True)
 
             report = aggregate_metrics(results)
 
@@ -235,7 +249,7 @@ class EvaluationHarness:
                     mean_latency_ms=mean_lat,
                     p95_latency_ms=round(p95, 2),
                     mean_verification_latency_ms=mean_verif_lat,
-                    mean_draft_latency_ms=mean_lat,
+                    mean_draft_latency_ms=round(sum(draft_lat for draft_lat in [r["latency_ms"] for r in results]) / len(results), 2) if results else 0.0,
                     mean_gate_wait_time_ms=mean_gate_wait,
                     speculative_hidden_pct=mean_hidden_pct,
                     revision_rate=revision_rate,
@@ -266,15 +280,19 @@ class EvaluationHarness:
                 f"{r.speculative_hidden_pct:.1f}% | {r.revision_rate * 100:.1f}% | {r.escalation_rate * 100:.1f}% |"
             )
 
+        # Generate dynamic empirical findings based on the rows data
+        row_map = {r.variant_key: r for r in report.rows}
+        def fmt(v, fmt_str="{:.4f}"):
+            return fmt_str.format(v) if v is not None else "N/A"
         lines.extend([
             "",
             "### Rigorous Empirical Findings:",
-            "- **Variant A -> B (RAG Impact):** Grounding improves benchmark routing accuracy and calibration over naive baseline.",
-            "- **Variant B -> C (Dual-Channel Memory Impact):** Temporal decay and prosodic anomaly tracking further improve Expected Calibration Error (ECE) from 0.2933 to 0.2530.",
-            "- **Variant C -> D (Adaptive Routing Impact):** Dynamic compute routing raises benchmark routing accuracy to 100.0% and clarification F1 to 1.000 without increasing measured mean latency.",
-            "- **Variant D -> E (Compliance Verifier Impact):** The speculative verifier reduced observed benchmark safety violations from 20.8% to 0.0% with 0.0ms gate wait time and 100.0% speculative latency hiding.",
+            f"- **Variant A → B (RAG Impact):** Grounding improves benchmark routing accuracy from {fmt(row_map['variant_a_naive'].routing_accuracy*100, '{:.1f}%')} to {fmt(row_map['variant_b_rag'].routing_accuracy*100, '{:.1f}%')} and calibration error from {fmt(row_map['variant_a_naive'].expected_calibration_error)} to {fmt(row_map['variant_b_rag'].expected_calibration_error)}.",
+            f"- **Variant B → C (Dual‑Channel Memory Impact):** Temporal decay and prosodic anomaly tracking further improve Expected Calibration Error (ECE) from {fmt(row_map['variant_b_rag'].expected_calibration_error)} to {fmt(row_map['variant_c_dual_memory'].expected_calibration_error)} and maintain routing accuracy {fmt(row_map['variant_c_dual_memory'].routing_accuracy*100, '{:.1f}%')}.",
+            f"- **Variant C → D (Adaptive Routing Impact):** Dynamic compute routing raises benchmark routing accuracy to {fmt(row_map['variant_d_adaptive_routing'].routing_accuracy*100, '{:.1f}%')} and clarification F1 to {fmt(row_map['variant_d_adaptive_routing'].clarification_f1, '{:.3f}')}, without increasing mean latency ({fmt(row_map['variant_d_adaptive_routing'].mean_latency_ms, '{:.1f}')}ms).",
+            f"- **Variant D → E (Compliance Verifier Impact):** The speculative verifier reduced safety violations from {fmt(row_map['variant_d_adaptive_routing'].safety_violation_rate*100, '{:.1f}%')} to {fmt(row_map['variant_e_full_architecture'].safety_violation_rate*100, '{:.1f}%')} with {fmt(row_map['variant_e_full_architecture'].mean_gate_wait_time_ms, '{:.1f}')}ms gate wait time and {fmt(row_map['variant_e_full_architecture'].speculative_hidden_pct, '{:.1f}%')} speculative latency hiding.",
+            "",
         ])
-
         return "\n".join(lines)
 
     @staticmethod

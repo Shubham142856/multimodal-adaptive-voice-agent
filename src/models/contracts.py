@@ -155,3 +155,76 @@ class VerifierVerdict(BaseModel):
     action: Literal["commit", "revise", "clarify", "escalate"] = "commit"
     revised_text: Optional[str] = None
     requires_human_escalation: bool = False
+
+
+# ── Phase 3+ Agent Loop Contracts ────────────────────────────────────────────
+
+class CaseStatus(str, Enum):
+    """Case lifecycle state machine states."""
+    OPEN            = "open"
+    TRIAGED         = "triaged"
+    INVESTIGATING   = "investigating"
+    ACTION_REQUIRED = "action_required"   # BINDING action awaiting human approval
+    VERIFYING       = "verifying"
+    RESOLVED        = "resolved"
+    FOLLOW_UP       = "follow_up"
+    ESCALATED       = "escalated"
+
+
+class CaseRecord(BaseModel):
+    """Operational case record managed by the AgentOrchestrator."""
+    case_id: str
+    customer_id: str
+    call_id: str
+    status: CaseStatus = CaseStatus.OPEN
+    issue_type: str = "unknown"
+    utterance: str = ""
+    risk_level: str = "unknown"
+    next_action: Optional[str] = None
+    pending_tool: Optional[str] = None
+    pending_evidence_refs: Optional[str] = None   # JSON-serialised list
+    resolved_by: Optional[str] = None
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class AgentPlanStep(BaseModel):
+    """A single step in the agent's resolution plan."""
+    tool: str
+    risk: str                               # "INFORMATIONAL" | "ACTIONABLE" | "BINDING"
+    description: str
+    requires_approval: bool = False
+    status: Literal["pending", "running", "done", "failed", "awaiting_approval"] = "pending"
+    result: Optional[Dict[str, Any]] = None
+    evidence_ref: Optional[str] = None
+    executed_at: Optional[datetime] = None
+
+
+class EvidenceRecord(BaseModel):
+    """Grounded evidence item tied to a specific tool execution.
+
+    Implements V_t (evidence validity/provenance) in the control policy
+    a_t* = π(U_t, R_t, V_t, C_t, K_t).
+    """
+    evidence_id: str
+    case_id: str
+    call_id: str
+    tool_name: str
+    provenance: MemoryProvenance
+    result_summary: str
+    confidence: float = Field(default=1.0, ge=0.0, le=1.0)
+    timestamp: datetime = Field(default_factory=datetime.utcnow)
+
+
+class FollowUpTask(BaseModel):
+    """Proactive follow-up task scheduled by the agent after case resolution."""
+    task_id: Optional[int] = None
+    case_id: str
+    customer_id: str
+    trigger_event: str            # e.g. "delivery_confirmed", "timer_24h"
+    action: str                   # e.g. "contact_customer", "check_order_status"
+    condition: Optional[str] = None   # e.g. "only_if_delivered"
+    scheduled_at: datetime = Field(default_factory=datetime.utcnow)
+    executed_at: Optional[datetime] = None
+    status: Literal["pending", "executed", "cancelled"] = "pending"
+

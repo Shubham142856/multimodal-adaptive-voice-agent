@@ -47,17 +47,17 @@ async def main():
     harness = EvaluationHarness()
 
     if args.live:
-        print("Executing benchmark suite against LIVE Ollama instance (no mocks)...")
-        report = await harness.run_suite()
-        print("\nExecuting Canonical 5-Variant Ablation Study against LIVE Ollama...")
-        ablation_report = await harness.run_ablation_study()
+        print("1. Executing benchmark suite against LIVE Ollama instance (no mocks)...")
+        report = await harness.run_suite(show_progress=True)
+        print("\n2. Executing Canonical 5-Variant Ablation Study against LIVE Ollama...")
+        ablation_report = await harness.run_ablation_study(show_progress=True)
     else:
         with patch("src.uncertainty.router.ComputeBudgetRouter._query_llm", _simulated_eval_llm):
             print("1. Executing full benchmark suite (Variant E across 24 scenarios)...")
-            report = await harness.run_suite()
+            report = await harness.run_suite(show_progress=True)
 
             print("\n2. Executing Canonical 5-Variant Ablation Study (Variants A-E)...")
-            ablation_report = await harness.run_ablation_study()
+            ablation_report = await harness.run_ablation_study(show_progress=True)
 
     # Render report
     md_output = harness.format_markdown_report(report)

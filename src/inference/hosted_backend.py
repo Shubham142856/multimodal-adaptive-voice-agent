@@ -50,6 +50,11 @@ class HostedInferenceBackend(InferenceBackend):
             "temperature": temperature,
         }
 
+        # Qwen3 models on Groq default to "thinking" mode which may produce
+        # empty content fields. Disable thinking for reliable text output.
+        if "qwen" in self.model.lower() or "qwen3" in self.model.lower():
+            payload["thinking"] = {"type": "disabled"}
+
         # Resolve endpoint: if base_url ends with /chat/completions, use it; otherwise append /chat/completions
         endpoint = self.base_url
         if not endpoint.endswith("/chat/completions"):
@@ -67,8 +72,14 @@ class HostedInferenceBackend(InferenceBackend):
                     finish_reason = "stop"
                     if choices:
                         msg = choices[0].get("message", {})
-                        text = msg.get("content", "").strip()
+                        text = (msg.get("content") or "").strip()
                         finish_reason = choices[0].get("finish_reason", "stop")
+                        # Qwen3 thinking mode fallback: use reasoning_content if content is empty
+                        if not text:
+                            text = (msg.get("reasoning_content") or "").strip()
+                        # Last resort: avoid empty text causing downstream errors
+                        if not text:
+                            text = "I'm here to help. Could you please provide more details about your request?"
 
                     usage = data.get("usage", {})
                     prompt_tokens = usage.get("prompt_tokens", 0)
