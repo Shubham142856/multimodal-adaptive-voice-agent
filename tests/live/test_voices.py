@@ -1,6 +1,8 @@
 """The voice: pieces, rates, stored lines, and what happens when it fails."""
 
+import asyncio
 import json
+import time
 
 import httpx
 import numpy as np
@@ -17,6 +19,11 @@ def test_long_sentences_are_voiced_in_breaths_so_the_first_sound_comes_early():
 
 def test_an_order_number_is_never_split():
     assert breaths("I found order A, 8, 1, and it is on its way to you now.") == ["I found order A, 8, 1, and it is on its way to you now."]
+
+
+def test_a_sentence_without_a_comma_is_cut_before_and_or_but_and_keeps_its_tone_up():
+    assert breaths("Your desk lamp is in transit and should arrive on 3 January.") == ["Your desk lamp is in transit,", "and should arrive on 3 January."]
+    assert breaths("It is black and white.") == ["It is black and white."]
 
 
 class Tone:
@@ -113,3 +120,42 @@ async def test_a_hindi_voice_gets_words_and_an_english_one_gets_figures():
     await all_of(hosted(seen).like("bf_emma"), "It costs 20 dollars.")
     assert [s["input"] for s in seen] == ["It costs twenty dollars.", "It costs 20 dollars."]
     assert [s["voice"] for s in seen] == ["hf_alpha", "bf_emma"]
+
+
+async def test_a_voice_that_was_refused_is_not_asked_again_for_every_sentence():
+    """No credit left: the stand-in speaks, and the caller does not wait for a refusal each time."""
+    asked = []
+
+    class Broke:
+        async def stream(self, text):
+            asked.append(text)
+            raise ProviderError("refused", "hosted", "402")
+            yield b""
+    now = [0.0]
+    v = Voices([Broke(), Tone()], clock=lambda: now[0])
+    for text in ("One.", "Two.", "Three."):
+        assert await all_of(v, text)
+    assert asked == ["One."]
+    now[0] = 400
+    assert await all_of(v, "Four.") and asked == ["One.", "Four."]            # the account may have been filled again
+
+
+async def test_a_line_that_a_stand_in_spoke_is_not_kept_as_the_chosen_voice(tmp_path):
+    """Otherwise one outage would leave the greeting in the wrong voice for good."""
+    chosen = Tone(fail_after=0)
+    for _ in range(2):
+        assert await all_of(StoredLines(Voices([chosen, Tone()]), tmp_path, "abby", ["Hello."]))
+    assert chosen.calls == 2 and not list(tmp_path.glob("*.pcm"))
+
+
+async def test_calls_share_what_is_known_about_a_voice_and_somebody_is_told():
+    told, rests, broke = [], {}, Tone()
+
+    async def no(text):
+        broke.calls += 1
+        raise ProviderError("refused", "hosted", "402 no credit")
+        yield b""
+    broke.stream = no
+    for _ in range(2):
+        await all_of(Voices({"hosted": broke, "here": Tone()}, rests=rests, tell=lambda name, problem: told.append((name, str(problem or "")))))
+    assert broke.calls == 1 and told == [("hosted", "hosted: refused 402 no credit"), ("here", ""), ("here", "")]

@@ -188,7 +188,7 @@ async function begin() {
   if (!setup) { $('start').hidden = true; $('sample').className = 'main'; set($('choices'), 'This page is running without its server, so it can only play the sample call.'); }
   else {
     const old = id => { const v = localStorage.getItem('mava.' + id), list = setup[id]; return list.some(o => o.id === v && o.ready) ? v : setup.defaults[id]; };
-    $('choices').replaceChildren(setup.agent + ' hears with ', pick('hears', setup.hears, old('hears')), ', thinks with ', pick('thinks', setup.thinks, old('thinks')), ' and speaks with ', pick('speaks', setup.speaks, old('speaks')), '. Refunds are decided on the ', make('a', { href: 'studio/', target: 'mava-studio', textContent: 'studio' }), '.');
+    $('choices').replaceChildren(setup.agent + ' hears with ', pick('hears', setup.hears, old('hears')), ', thinks with ', pick('thinks', setup.thinks, old('thinks')), ' and speaks with ', pick('speaks', setup.speaks, old('speaks')), '. Refunds are decided in the ', make('a', { href: 'studio/', target: 'mava-studio', textContent: 'studio' }), '.');
     if (setup.cannot) { $('start').disabled = true; set($('you'), setup.cannot + ' Choose what is missing below.'); }
   }
   if (setup) { document.title = setup.agent; set(document.querySelector('h1'), setup.agent); $('text').placeholder = 'You can also type here'; $('text').setAttribute('aria-label', 'Type to ' + setup.agent); if (!setup.cannot) set($('you'), ask()); }

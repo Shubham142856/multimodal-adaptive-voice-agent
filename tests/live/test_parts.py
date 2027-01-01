@@ -84,3 +84,26 @@ def test_an_assistants_voice_decides_what_speaks(tmp_path):
     assert both.speaks_for({"base": "ila", "here": True}) == "kokoro"
     assert parts(tmp_path, ["kokoro"]).speaks_for({"base": "ila", "here": False}) == "kokoro"         # no key
     assert parts(tmp_path / "empty", [], keys).speaks_for({"base": "ila", "here": True}) == "router-kokoro"     # not fetched
+
+
+def test_a_stand_in_keeps_the_assistants_voice_and_the_studio_learns_who_speaks(tmp_path, monkeypatch):
+    from src.control.providers import ProviderError
+    from src.live.assistants import MAVA
+    p, asked = parts(tmp_path, ["parakeet", "kokoro", "turn"], {"openrouter": "k"}), []
+
+    class V:
+        def __init__(self, name):
+            self.name = name
+
+        def like(self, voice, pace, pitch):
+            asked.append((self.name, voice, pace, pitch))
+            return self
+    monkeypatch.setattr(p, "_load", V)
+    p.voice("router-kokoro", {**MAVA, "base": "ila", "c": {**MAVA["c"], "pace": 1.1}})
+    assert ("router-kokoro", "hf_alpha", 1.1, 0) in asked and ("kokoro", "hf_alpha", 1.1, 0) in asked
+    assert p.trouble() == ""
+    p._heard_of("router-inworld", ProviderError("refused", "m", "402 x"))
+    p._heard_of("kokoro", None)
+    assert p.trouble() == "Inworld TTS 2 on OpenRouter has no credit left, so Kokoro on this computer speaks instead."
+    p._heard_of("router-inworld", None)
+    assert p.trouble() == ""

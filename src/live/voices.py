@@ -6,9 +6,10 @@ import asyncio
 import copy
 import hashlib
 import re
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, AsyncIterator, Iterable, Sequence
+from typing import Any, AsyncIterator, Callable, Iterable, Sequence
 
 import httpx
 import numpy as np
@@ -20,11 +21,14 @@ _pool = ThreadPoolExecutor(1, thread_name_prefix="voice")
 
 
 def breaths(text: str, first: int = 24, rest: int = 12) -> list[str]:
-    """Cut where a speaker would breathe. Never inside an order number that is being spelled."""
+    """Cut where a speaker would breathe. Never inside an order number that is being spelled.
+
+    Before "and" a comma is added, so that the voice stays up and does not sound finished."""
     out, start = [], 0
-    for m in re.finditer(r"(\w+)[,;:]\s+", text):
+    for m in re.finditer(r"(\w+)(?:[,;:]\s+|\s+(?=(?:and|but|or|so|because)\s))", text):
         if len(m[1]) > 1 and m.end() - start >= first and len(text) - m.end() >= rest:
-            out.append(text[start:m.end()].strip())
+            part = text[start:m.end()].strip()
+            out.append(part if part[-1] in ",;:" else part + ",")
             start = m.end()
     return [*out, text[start:]]
 
@@ -155,24 +159,35 @@ async def _prepare(chunks: AsyncIterator[bytes], rate: float) -> AsyncIterator[b
 
 
 class Voices:
-    """The chosen voice, then its stand-ins. Once a sentence has started, it is not started again in another voice."""
+    """The chosen voice, then its stand-ins. Once a sentence has started, it is not started again in another voice.
 
-    def __init__(self, voices: Sequence[Any]) -> None:
-        self._all = list(voices)
+    A service that says no (no credit, too many requests) is left alone for a while: asking costs the caller time."""
+    REST_S = {"refused": 300.0, "rate_limited": 20.0}
+
+    def __init__(self, voices: Sequence[Any] | dict[str, Any], clock: Callable[[], float] = time.monotonic,
+                 rests: dict[Any, float] | None = None, tell: Callable[[Any, Exception | None], None] = lambda name, problem: None) -> None:
+        self._all = list(voices.items() if isinstance(voices, dict) else enumerate(voices))
+        self._clock, self._rests, self._tell, self.as_chosen = clock, {} if rests is None else rests, tell, True
 
     async def stream(self, text: str) -> AsyncIterator[bytes]:
         problem: Exception | None = None
-        for v in self._all:
+        for i, (name, v) in enumerate(self._all):
+            if self._clock() < self._rests.get(name, 0) and i < len(self._all) - 1:
+                continue
             began = False
             try:
                 async for piece in v.stream(text):
-                    began = True
+                    if not began:
+                        began, self.as_chosen = True, i == 0
+                        self._tell(name, None)
                     yield piece
                 return
             except Exception as e:
                 if began:
                     raise
                 problem = e
+                self._rests[name] = self._clock() + self.REST_S.get(getattr(e, "kind", ""), 0)
+                self._tell(name, e)
         raise problem or ProviderError("unavailable", "voice", "no voice")
 
 
@@ -198,6 +213,8 @@ class StoredLines:
         async for piece in self._voice.stream(text):
             whole += piece
             yield piece
+        if not getattr(self._voice, "as_chosen", True):
+            return                                 # a stand-in spoke: next time the chosen voice gets its chance
         self._folder.mkdir(parents=True, exist_ok=True)
         f.write_bytes(whole)
 

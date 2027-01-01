@@ -64,7 +64,7 @@ def create_app(parts: Any, options: Options = Options()) -> FastAPI:
     async def life(app: FastAPI):
         options.data.mkdir(parents=True, exist_ok=True)
         ledger = shop.ledger(str(options.data / "ledger.sqlite3"))
-        app.state.desk = Desk(shop, ledger, Shelf(options.keep))
+        app.state.desk = Desk(shop, ledger, Shelf(options.keep), getattr(parts, "trouble", lambda: ""))
         if hasattr(parts, "warm_up"):
             await parts.warm_up()
         yield
@@ -163,6 +163,7 @@ def create_app(parts: Any, options: Options = Options()) -> FastAPI:
             pcm = b"".join([p async for p in parts.voice(parts.speaks_for(a), a).stream(a["greet"])])
         except Exception as e:
             raise HTTPException(502, "The voice did not answer. Try again.") from e
+        app.state.desk.changed()                       # the studio may have to say that another voice spoke
         return Response(pcm, media_type="application/octet-stream")
 
     @app.websocket("/ws/call")

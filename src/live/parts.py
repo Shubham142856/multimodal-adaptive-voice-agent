@@ -47,6 +47,9 @@ class Parts:
         self._ask_ollama = ollama_models or self._installed
         self._here = [m for m in self._ask_ollama()]
         self._loaded: dict[str, Any] = {}
+        self._rests: dict[str, float] = {}
+        self._silent: dict[str, Exception] = {}
+        self._spoke = ""
         self._client: httpx.AsyncClient | None = None
         self._lock = threading.Lock()
 
@@ -86,12 +89,34 @@ class Parts:
                 "cannot": f"Mava {' and '.join(lacks)} yet." if lacks else ""}
 
     def line_up(self, kind: str, choice: str) -> list[Any]:
+        return [self._load(i) for i in self._stand_ins(kind, choice)]
+
+    def _stand_ins(self, kind: str, choice: str) -> list[str]:
         """The chosen part first, then what may stand in for it."""
         table = HEARS if kind == "hears" else SPEAKS
         where = {i: w for i, _, w, *_ in table}
         ready = {o["id"] for o in self.setup()[kind] if o["ready"]}
         others = [] if where[choice] == "here" else sorted((i for i in where if i != choice and i in ready), key=lambda i: where[i] == "here")
-        return [self._load(i) for i in [choice, *others]]
+        return [choice, *others]
+
+    def _heard_of(self, voice: str, problem: Exception | None) -> None:
+        """What became of a voice that was asked to speak."""
+        if problem is None:
+            self._silent.pop(voice, None)
+            self._spoke = voice
+        else:
+            self._silent[voice] = problem
+
+    def trouble(self) -> str:
+        """For the owner: why calls sound different from what was chosen. Empty when they do not."""
+        label, order = {i: l for i, l, *_ in SPEAKS}, [i for i, *_ in SPEAKS]
+        first = next((v for v in order if v in self._silent), None)
+        if first is None:
+            return ""
+        said = str(self._silent[first])
+        why = ("has no credit left" if "refused 402" in said else "did not accept the key" if "refused 401" in said or "refused 403" in said
+               else "gets too many requests" if "rate_limited" in said else "does not answer")
+        return f"{label[first]} {why}" + (f", so {label[self._spoke]} speaks instead." if self._spoke and self._spoke != first else ".")
 
     def web(self) -> httpx.AsyncClient:
         """One client for everything hosted. Its connections stay open between answers."""
@@ -151,13 +176,16 @@ class Parts:
     def voice(self, choice: str, assistant: dict[str, Any] | None = None) -> StoredLines:
         from src.control.gate import STATE_LINES
         from src.control.session import ASKED, MOMENT, THROUGH, TROUBLE
-        a, line_up, name = assistant or MAVA, self.line_up("speaks", choice), choice
+        a, name = assistant or MAVA, choice
+        line_up = {i: self._load(i) for i in self._stand_ins("speaks", choice)}
         own = VOICE[a["base"]] if choice == self.speaks_for(a) or choice.endswith("kokoro") and a["base"] != "abby" else None
         if own:                    # the page may choose another service; then that service's usual voice speaks
             c = a["c"]
-            line_up[0] = line_up[0].like(own, c["pace"], c["pitch"])
+            for i in line_up:
+                if i == choice or i.endswith("kokoro") and a["base"] != "abby":
+                    line_up[i] = line_up[i].like(own, c["pace"], c["pitch"])
             name = f"{choice}|{own}|{c['pace']}|{c['pitch']}"
-        return StoredLines(Voices(line_up), self._data / "lines", name,
+        return StoredLines(Voices(line_up, rests=self._rests, tell=self._heard_of), self._data / "lines", name,
                            [a["greet"], BACK.format(a["name"]), THROUGH, TROUBLE, MOMENT, ASKED, *STATE_LINES.values(), STILL_THERE, GOODBYE, PERSON, OFFER])
 
     async def prepare(self, choice: dict[str, str]) -> None:

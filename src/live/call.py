@@ -51,7 +51,8 @@ def wants_person(text: str, before: str) -> bool:
 class Desk:
     """Open calls, refunds that wait for a decision, and what was decided."""
 
-    def __init__(self, shop: Shop, ledger: Any, shelf: Shelf | None = None) -> None:
+    def __init__(self, shop: Shop, ledger: Any, shelf: Shelf | None = None, trouble: Callable[[], str] = lambda: "") -> None:
+        self._trouble = trouble
         self.shop, self.ledger, self.shelf = shop, ledger, shelf or Shelf()
         self.calls: dict[str, LiveCall] = {}
         self._owner: dict[str, LiveCall] = {}
@@ -81,7 +82,7 @@ class Desk:
                  "name": CUSTOMERS.get(a.customer_id, a.customer_id), "since": a.changed_at, "asked": self._asked.get(a.id, ""),
                  "on_call": (o := self._owner.get(a.id)) is not None and o.id in self.calls, "call_id": o.id if o else "", "approver": a.approver,
                  "order": self.shop.order_for(a.customer_id, a.args["order_id"])} for a in rows]
-        return {"now": time.time(),
+        return {"now": time.time(), "trouble": self._trouble(),
                 "calls": [{"id": c.id, "name": c.name, "assistant": c.assistant["name"], "by": c.assistant["id"], "taken": c.taken, "since": c.since, "wants_person": c.wants_person, "lines": c.lines[-6:]}
                           for c in self.calls.values()],
                 "waiting": [x for x in show if x["state"] == State.PROPOSED],
