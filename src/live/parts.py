@@ -1,0 +1,167 @@
+"""What can listen, think and speak here, and how each of them is loaded.
+
+"On this computer" is a promise: a local part has no hosted stand-in, so choosing
+three local parts means that nothing of the call leaves the machine. A hosted
+part may be replaced by another hosted one, and by a local one at the end.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import threading
+from pathlib import Path
+from typing import Any, Callable
+
+import httpx
+
+from src.control.providers import FallbackChain
+
+from . import fetch
+from .brain import MINDS, mind
+from .call import GOODBYE, PERSON, STILL_THERE
+from .ears import GroqWhisper, Listeners, NoOpinion, SpeechDetector, TurnEnd, parakeet, whisper
+from .voices import HostedVoice, KokoroVoice, StoredLines, Voices
+
+ROUTER = "https://openrouter.ai/api/v1"
+FETCH = "Run python -m src.live.fetch"
+KEY = {"groq": "GROQ_API_KEY", "openrouter": "OPENROUTER_API_KEY"}
+
+# id, what the page calls it, where it runs, model, voice. The first that is ready is the default.
+HEARS = (("parakeet", "Parakeet v3 on this computer", "here", "", ""),
+         ("groq-whisper", "Whisper large v3 turbo on Groq", "groq", "whisper-large-v3-turbo", ""))
+SPEAKS = (("router-inworld", "Inworld TTS 2 on OpenRouter", "openrouter", "inworld/inworld-tts-2-flash", "Abby"),
+          ("router-kokoro", "Kokoro on OpenRouter", "openrouter", "hexgrad/kokoro-82m", "af_heart"),
+          ("router-fish", "Fish S3 on OpenRouter, free", "openrouter", "fish-audio/s3-pro:free", ""),
+          ("kokoro", "Kokoro on this computer", "here", "", "af_heart"))
+
+
+class Parts:
+    def __init__(self, models: Path = fetch.MODELS, keys: dict[str, str] | None = None, cores: int | None = None,
+                 ollama: tuple[str, str] = ("http://localhost:11434", "llama3.2:1b"),
+                 ollama_models: Callable[[], list[str]] | None = None, data: Path = Path("data/live")) -> None:
+        self._models, self._keys, self._ollama, self._data = Path(models), keys or {}, ollama, data
+        self._cores = cores or os.cpu_count() or 2
+        self._threads = max(1, min(4, self._cores // 2 if self._cores > 2 else 2))
+        self._ask_ollama = ollama_models or self._installed
+        self._here = [m for m in self._ask_ollama()]
+        self._loaded: dict[str, Any] = {}
+        self._client: httpx.AsyncClient | None = None
+        self._lock = threading.Lock()
+
+    @classmethod
+    def from_env(cls, data: Path) -> "Parts":
+        env = os.environ.get
+        return cls(keys={k: env(v, "") for k, v in KEY.items()}, data=data,
+                   ollama=(env("OLLAMA_URL", "http://localhost:11434"), env("LIVE_OLLAMA_MODEL") or env("OLLAMA_MODEL") or "llama3.2:1b"))
+
+    # ── what there is ───────────────────────────────────────────────────────
+
+    def _installed(self) -> list[str]:
+        try:
+            return [m["name"] for m in httpx.get(self._ollama[0].rstrip("/") + "/api/tags", timeout=0.6).json()["models"]]
+        except (httpx.HTTPError, ValueError, KeyError):
+            return []
+
+    def _missing(self, where: str, files: str = "") -> str:
+        if where == "here":
+            return "" if fetch.have(files, self._models) else FETCH
+        return "" if self._keys.get(where) else f"Set {KEY[where]}"
+
+    def setup(self) -> dict[str, Any]:
+        def row(id: str, label: str, missing: str) -> dict[str, Any]:
+            return {"id": id, "label": label, "ready": not missing, "missing": missing}
+        model = self._ollama[1]
+        there = any(m == model or m.split(":")[0] == model for m in self._here)
+        hears = [row(i, l, self._missing(w, i)) for i, l, w, *_ in HEARS]
+        thinks = [row(m.id, m.label, self._missing(m.where)) for m in MINDS]
+        thinks.append(row("ollama", f"{model} on this computer", "" if there else f"Start Ollama and run: ollama pull {model}"))
+        speaks = [row(i, l, self._missing(w, i)) for i, l, w, *_ in SPEAKS]
+        pick = {k: next((o["id"] for o in v if o["ready"]), v[0]["id"])
+                for k, v in (("hears", hears), ("thinks", thinks), ("speaks", speaks))}
+        lacks = [f"can't {word}" for word, rows in (("think", thinks), ("speak", speaks)) if not any(o["ready"] for o in rows)]
+        return {"hears": hears, "thinks": thinks, "speaks": speaks, "defaults": pick,
+                "typing_only": not any(o["ready"] for o in hears),
+                "cannot": f"Mava {' and '.join(lacks)} yet." if lacks else ""}
+
+    def line_up(self, kind: str, choice: str) -> list[Any]:
+        """The chosen part first, then what may stand in for it."""
+        table = HEARS if kind == "hears" else SPEAKS
+        where = {i: w for i, _, w, *_ in table}
+        ready = {o["id"] for o in self.setup()[kind] if o["ready"]}
+        others = [] if where[choice] == "here" else sorted((i for i in where if i != choice and i in ready), key=lambda i: where[i] == "here")
+        return [self._load(i) for i in [choice, *others]]
+
+    def web(self) -> httpx.AsyncClient:
+        """One client for everything hosted. Its connections stay open between answers."""
+        if self._client is None:
+            self._client = httpx.AsyncClient(timeout=httpx.Timeout(20, connect=5),
+                                             limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=240))
+        return self._client
+
+    # ── loading, each part once ─────────────────────────────────────────────
+
+    def _load(self, name: str) -> Any:
+        with self._lock:
+            if name not in self._loaded:
+                self._loaded[name] = self._make(name)
+            return self._loaded[name]
+
+    def _make(self, name: str) -> Any:
+        if name == "parakeet":
+            return parakeet(self._models / "parakeet", self._threads)
+        if name == "groq-whisper":
+            return GroqWhisper(self._keys["groq"], HEARS[1][3], client=self.web())
+        if name == "turn":
+            return TurnEnd(self._models / fetch.FILES["turn"][0].path)
+        if name == "kokoro":
+            return KokoroVoice(*(self._models / f.path for f in fetch.FILES["kokoro"]), threads=self._threads)
+        model, voice = next((m, v) for i, _, _, m, v in SPEAKS if i == name)
+        return HostedVoice(ROUTER, self._keys["openrouter"], model, voice or None, client=self.web())
+
+    # ── what a call asks for ────────────────────────────────────────────────
+
+    def detector(self) -> SpeechDetector:
+        return SpeechDetector()
+
+    def turn_end(self) -> Any:
+        return self._load("turn") if fetch.have("turn", self._models) else NoOpinion()
+
+    def ears(self, choice: str) -> Listeners:
+        return Listeners(self.line_up("hears", choice) if not self.setup()["typing_only"] else [])
+
+    def partial_every_ms(self, choice: str) -> int | None:
+        return 450 if choice == "parakeet" else None      # hosted recognisers are paid and limited per request
+
+    def chain(self, choice: str, rules: str) -> FallbackChain:
+        # the model on this computer may take minutes to load, so it keeps its own, more patient client
+        return mind(choice, self._keys, rules, self._ollama, None if choice == "ollama" else self.web())
+
+    def mind(self, choice: str, rules: str) -> Any:
+        return self.chain(choice, rules).stream
+
+    def voice(self, choice: str) -> StoredLines:
+        from src.control.gate import STATE_LINES
+        from src.control.session import ASKED, MOMENT, OPENING, TROUBLE
+        return StoredLines(Voices(self.line_up("speaks", choice)), self._data / "lines", choice,
+                           [OPENING, TROUBLE, MOMENT, ASKED, *STATE_LINES.values(), STILL_THERE, GOODBYE, PERSON])
+
+    async def prepare(self, choice: dict[str, str]) -> None:
+        """Load in a thread, so that other calls keep running."""
+        def load() -> None:
+            self.ears(choice["hears"]), self.turn_end(), self.voice(choice["speaks"])
+        await asyncio.to_thread(load)
+
+    async def warm_up(self) -> None:
+        now = self.setup()
+        if now["cannot"]:
+            return
+        await self.prepare(now["defaults"])
+        if not now["typing_only"]:
+            SpeechDetector()
+            await asyncio.gather(*(r.transcribe(bytes(32000)) for r in self.line_up("hears", now["defaults"]["hears"])[:1]
+                                   if not isinstance(r, GroqWhisper)))
+        try:
+            await self.voice(now["defaults"]["speaks"]).prepare()
+        except Exception as e:               # a hosted voice may be out of reach; the call will say so itself
+            print(f"The fixed lines could not be voiced in advance: {e}")

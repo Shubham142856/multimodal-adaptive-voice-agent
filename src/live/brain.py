@@ -1,0 +1,153 @@
+"""The language model as the session sees it: a conversation in, words and tool calls out.
+
+Every provider here speaks the same chat-completions dialect, so Groq, OpenRouter
+and Ollama differ only in address, model name and a few extra fields.
+
+A provider that fails raises. It never returns an apology as if it were an answer.
+If you choose the model on your own computer, nothing is sent anywhere else, also
+not as a fallback.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from typing import Any, AsyncIterator
+
+import httpx
+
+from src.control.providers import FallbackChain, ProviderError
+from src.control.session import Call, Say, View
+
+RULES = """You are Mava, the voice assistant of an online store, on a phone call with {name}, who is signed in.
+
+How you speak: like a calm, competent person on the phone. Put the answer in the first sentence. One or two short \
+sentences, then stop. If a result confirms one thing the caller said and contradicts another, say both. One question \
+at a time, and only if you need the answer. No lists, no markdown, no emoji. Do not repeat yourself and do not \
+describe feelings. The caller's words come from speech recognition and can contain mistakes.
+
+What you may say: only what the tool results show. Use their numbers and dates exactly, written like "$149.99" and \
+"3 January". Say "the payment went through" for captured, "the order still shows as unpaid" for a flag that says \
+unpaid, "it is in transit" and "it was delivered on ...". If a result does not contain the answer, say you don't \
+have that information. Never promise a time, a fix, a fee or a gift.
+
+Tools: call get_order before saying anything about an order, without announcing it. If a caller wants money back, \
+call request_refund; that only asks a colleague. Then say the refund is waiting for a colleague to approve it. Say it \
+has gone through only if the result says succeeded. If the result is refused, say the refund request was declined and \
+give the reason from the result. If the caller wants to talk to a person, call get_person.
+
+{name}'s orders: {orders}. If it is unclear which one is meant, ask."""
+
+TOOLS = [
+    {"type": "function", "function": {
+        "name": "get_order", "description": "Everything the store knows about one of this caller's orders.",
+        "parameters": {"type": "object", "properties": {"order_id": {"type": "string", "description": "for example A81"}},
+                       "required": ["order_id"]}}},
+    {"type": "function", "function": {
+        "name": "request_refund",
+        "description": "Ask a colleague to approve a full refund. Only after the caller clearly asked for their money back.",
+        "parameters": {"type": "object", "properties": {"order_id": {"type": "string"}}, "required": ["order_id"]}}},
+    {"type": "function", "function": {
+        "name": "get_person", "description": "Tell a colleague that this caller wants to talk to a person.",
+        "parameters": {"type": "object", "properties": {}}}},
+]
+
+
+def conversation(view: View, rules: str) -> list[dict[str, Any]]:
+    """Facts are shown as the results of the model's own tool calls, which every model is trained to trust and use."""
+    out: list[dict[str, Any]] = [{"role": "system", "content": rules}]
+    for m in view.history:
+        if m.role == "note":
+            out.append({"role": "user", "content": f"(Note from the phone system, not from the caller: {m.text})"})
+        else:
+            out.append({"role": "user" if m.role == "caller" else "assistant", "content": m.text})
+    results: dict[tuple[str, str], dict[str, Any]] = {}
+    for f in view.facts:
+        if f.source != "account":
+            results.setdefault((f.source, f.subject), {})[f.field] = f.value
+    for f in view.failures:
+        results.setdefault((f.source, f.subject), {})["error"] = f.value
+    for i, ((source, subject), data) in enumerate(results.items()):
+        name = "request_refund" if source == "ledger" else source
+        out.append({"role": "assistant", "content": "", "tool_calls": [{"id": f"call_{i}", "type": "function", "function": {
+            "name": name, "arguments": json.dumps({"order_id": subject.removeprefix("order:")})}}]})
+        out.append({"role": "tool", "tool_call_id": f"call_{i}", "content": json.dumps(data, default=str)})
+    return out
+
+
+_KIND = {429: "rate_limited", 408: "timeout", 400: "refused", 401: "refused", 402: "refused", 403: "refused", 404: "refused"}
+
+
+class ChatModel:
+    def __init__(self, name: str, base_url: str, key: str, model: str, extra: dict[str, Any] | None = None,
+                 rules: str = "", client: httpx.AsyncClient | None = None) -> None:
+        self.name, self._url, self._rules = name, base_url.rstrip("/") + "/chat/completions", rules
+        self._head = {"Authorization": f"Bearer {key}"}
+        self._body = {"model": model, "tools": TOOLS, "stream": True, "temperature": 0.3, "max_tokens": 400, **(extra or {})}
+        self._client = client or httpx.AsyncClient(timeout=httpx.Timeout(30, connect=5))
+
+    async def __call__(self, view: View) -> AsyncIterator[Say | Call]:
+        calls: dict[int, list[str]] = {}
+        try:
+            async with self._client.stream("POST", self._url, headers=self._head,
+                                           json={**self._body, "messages": conversation(view, self._rules)}) as r:
+                if r.status_code != 200:
+                    detail = (await r.aread())[:200].decode("utf-8", "replace")
+                    raise ProviderError(_KIND.get(r.status_code, "unavailable"), self.name, f"{r.status_code} {detail}")
+                async for line in r.aiter_lines():
+                    if not line.startswith("data:") or line.endswith("[DONE]"):
+                        continue
+                    part = json.loads(line[5:])
+                    if part.get("error"):
+                        raise ProviderError("bad_response", self.name, str(part["error"])[:200])
+                    for choice in part.get("choices") or []:
+                        d = choice.get("delta") or {}
+                        if d.get("content"):
+                            yield Say(d["content"])
+                        for t in d.get("tool_calls") or []:
+                            piece = calls.setdefault(t.get("index") or 0, ["", ""])
+                            piece[0] += t["function"].get("name") or ""
+                            piece[1] += t["function"].get("arguments") or ""
+        except httpx.TimeoutException as e:
+            raise ProviderError("timeout", self.name) from e
+        except (httpx.HTTPError, json.JSONDecodeError) as e:
+            raise ProviderError("unavailable", self.name, repr(e)) from e
+        for name, raw in calls.values():
+            try:
+                args = json.loads(raw or "{}")
+            except json.JSONDecodeError as e:
+                raise ProviderError("bad_response", self.name, f"arguments {raw!r}") from e
+            yield Call(name, args)
+
+
+@dataclass(frozen=True)
+class Mind:
+    id: str
+    label: str
+    where: str                 # groq | openrouter | here
+    model: str
+    extra: dict[str, Any] = field(default_factory=dict)
+
+
+URL = {"groq": "https://api.groq.com/openai/v1", "openrouter": "https://openrouter.ai/api/v1"}
+_QUICK = {"reasoning": {"enabled": False}, "provider": {"sort": "latency"}}
+
+# In the order in which they stand in for each other. Measured in docs/blueprint/07-status.md.
+MINDS = (
+    Mind("groq-gpt-oss-20b", "GPT-OSS 20B on Groq", "groq", "openai/gpt-oss-20b", {"reasoning_effort": "low"}),
+    Mind("groq-qwen", "Qwen 3.8 27B on Groq", "groq", "qwen/qwen3.8-27b", {"reasoning_effort": "none"}),
+    Mind("router-deepseek", "DeepSeek V4.1 Flash on OpenRouter", "openrouter", "deepseek/deepseek-v4.1-flash-1214", _QUICK),
+    Mind("router-free", "Nemotron 3.5 on OpenRouter, free", "openrouter", "nvidia/nemotron-3.5-lightning:free",
+         {"reasoning": {"enabled": False}}),
+)
+
+
+def mind(choice: str, keys: dict[str, str], rules: str, ollama: tuple[str, str] = ("http://localhost:11434", "llama3.2:1b"),
+         client: httpx.AsyncClient | None = None) -> FallbackChain:
+    """The chosen model, then the other hosted ones. The model on this computer stands alone."""
+    if choice == "ollama":
+        here = ChatModel("ollama", ollama[0].rstrip("/") + "/v1", "ollama", ollama[1], rules=rules, client=client)
+        return FallbackChain([("ollama", here)], first_token_s=60, stall_s=30)
+    usable = sorted((m for m in MINDS if keys.get(m.where)), key=lambda m: m.id != choice)
+    return FallbackChain([(m.id, ChatModel(m.id, URL[m.where], keys[m.where], m.model, m.extra, rules, client))
+                          for m in usable], first_token_s=4.0)
