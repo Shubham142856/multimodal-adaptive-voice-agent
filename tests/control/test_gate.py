@@ -411,3 +411,31 @@ def test_what_the_owner_wrote_may_be_repeated(text):
 ])
 def test_what_only_sounds_like_it_may_not(text):
     assert business(text).decision is Decision.REPLACE
+
+
+# ── "What was the order number again?" ──────────────────────────────────────
+
+def two_orders():
+    e = EvidenceSet()
+    for number, item in (("A81", "Wireless headphones"), ("B207", "Desk lamp")):
+        e.add_tool_result("get_order", f"order:{number}", {"order_id": number, "item": item, "arrives_on": "2027-01-03"}, now_ms=0)
+    return e                                     # the conversation is about the lamp
+
+
+@pytest.mark.parametrize("text", [
+    "Your desk lamp was ordered under B207.", "The order number is B207.", "Your order number is B207.", "It's B207.",
+    "That's order B207.", "The order number for your desk lamp is B207.", "Your lamp is order B207.",
+    "The desk lamp's order number is B207, and it arrives on 3 January.", "Your headphones were ordered under A81.",
+])
+def test_the_number_of_an_order_may_be_repeated(text):
+    r = check(text, two_orders())
+    assert r.decision is Decision.SPEAK, r.reason
+
+
+@pytest.mark.parametrize("text", [
+    "Your desk lamp was ordered under A81.", "The order number for your headphones is B207.", "Your kettle is order B207.",
+    "It's A81.", "It's B209.", "Your order number is B207 and shipping is on the house.", "Your desk lamp was replaced under B207.",
+    "Your broken desk lamp refund was B207.",
+])
+def test_a_number_that_belongs_to_something_else_is_not_said(text):
+    assert check(text, two_orders()).decision is Decision.REPLACE

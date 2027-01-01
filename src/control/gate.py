@@ -82,6 +82,14 @@ DATE = re.compile(rf"\b(?:(\d{{1,2}})(?:st|nd|rd|th)?\s+(?:of\s+)?({_MON})|({_MO
                   r"|\b\d{4}-(\d{2})-(\d{2})\b", _I)
 ORDER = re.compile(r"\b(?:order|reference|ref)\s*(?:number|no\.?|id)?\s*[:#]?\s*((?=[a-z-]*\d)[a-z]{0,5}-?\d[\w-]*)", _I)
 
+# "Your desk lamp was ordered under B207", "the order number is B207", "it's B207": a whole sentence part, and nothing else in it.
+_ITEM = r"(?:the|your) (?:[\w-]+ ){0,2}?(?P<%s>[\w-]+)"
+ORDER_OF = re.compile(
+    r"\s*(?:and |so |sure |yes )?(?:(?:it|that|this)(?:'s| is| was)"
+    rf"|(?:the|your) (?:order|reference)(?: number| id)?(?: (?:for|of) {_ITEM % 'of'})? (?:is|was)"
+    rf"|{_ITEM % 'item'}(?:(?:'s|') (?:order|reference) number)? (?:is|are|was|were)(?: (?:ordered )?(?:under|on|in))?)"
+    r" (?:the )?(?:order |reference )?(?:number )?(?P<id>[a-z]{1,5}-?\d[\w-]*)\s*", _I)
+
 
 @dataclass(frozen=True)
 class StateRule:
@@ -273,6 +281,13 @@ class CommitmentGate:
         for m in named:
             ids = [f for f in ev.trusted() if f.field in ("order_id", "reference")]
             compare("order", m.span(1), ids, lambda f, v=m[1].upper(): str(f.value).upper() == v)
+        items = {f.subject: str(f.value).split()[-1].lower() for f in ev.trusted() if f.field == "item" and str(f.value).strip()}
+        for a, b in _parts(text):
+            if m := ORDER_OF.fullmatch(text, a, b):
+                item = (m["of"] or m["item"] or "").lower()
+                compare("order", (a, b), [f for f in ev.trusted() if f.field == "order_id"],
+                        lambda f, v=m["id"].upper(), i=item: str(f.value).upper() == v
+                        and (items.get(f.subject) == i if i else ev.about in (None, f.subject)))
         for m in AMOUNT.finditer(text):
             value, unit = _amount(m)
             pool = [f for f in facts if f.field in self._money]

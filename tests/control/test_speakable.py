@@ -27,3 +27,10 @@ def test_order_numbers_are_spelled():
 def test_ordinary_words_and_numbers_are_left_alone():
     for text in ("We open at 9 tomorrow.", "I have 2 orders here.", "Order is a nice word."):
         assert speakable(text) == text
+
+
+def test_an_order_number_is_spelled_wherever_it_stands():
+    assert speakable("Your desk lamp was ordered under B207.") == "Your desk lamp was ordered under B, 2, 0, 7."
+    assert speakable("It's B207.") == "It's B, 2, 0, 7."
+    assert speakable("The order number is B-207, and the total is $39.50.") == "The order number is B, 2, 0, 7, and the total is 39 dollars and 50 cents."
+    assert speakable("It uses USB3 and weighs A4.") == "It uses USB3 and weighs A4."

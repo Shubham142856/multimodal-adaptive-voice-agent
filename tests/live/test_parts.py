@@ -107,3 +107,27 @@ def test_a_stand_in_keeps_the_assistants_voice_and_the_studio_learns_who_speaks(
     assert p.trouble() == "Inworld TTS 2 on OpenRouter has no credit left, so Kokoro on this computer speaks instead."
     p._heard_of("router-inworld", None)
     assert p.trouble() == ""
+
+
+def test_each_service_is_asked_for_a_voice_it_has(tmp_path, monkeypatch):
+    """Abby exists only at Inworld. Without a key the first assistant was mute, because Kokoro was asked for "Abby"."""
+    from src.live.assistants import MAVA, VOICES
+
+    class V:
+        def __init__(self, name):
+            self.name = name
+
+        def like(self, voice, pace, pitch):
+            asked.append((self.name, voice, pace))
+            return self
+    quick = {**MAVA["c"], "pace": 1.1}
+    for keys in ({}, {"openrouter": "k"}):
+        p = parts(tmp_path, ["kokoro"], keys)
+        monkeypatch.setattr(p, "_load", V)
+        for base, *_ in VOICES:
+            for here in (False, True):
+                a, asked = {**MAVA, "base": base, "here": here, "c": quick}, []
+                p.voice(p.speaks_for(a), a)
+                assert asked, (base, here, keys)
+                for service, voice, pace in asked:
+                    assert pace == 1.1 and (voice == "Abby") == (service == "router-inworld"), (base, here, keys, asked)

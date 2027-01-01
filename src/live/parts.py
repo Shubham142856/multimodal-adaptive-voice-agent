@@ -37,6 +37,13 @@ SPEAKS = (("router-inworld", "Inworld TTS 2 on OpenRouter", "openrouter", "inwor
           ("kokoro", "Kokoro on this computer", "here", "", "af_heart"))
 
 
+def _own_voice(service: str, base: str) -> str | None:
+    """The name of an assistant's voice at this service. Abby exists only at Inworld, and all others only in Kokoro."""
+    if service == "router-inworld":
+        return VOICE[base] if base == "abby" else None
+    return ("af_heart" if base == "abby" else VOICE[base]) if service.endswith("kokoro") else None
+
+
 class Parts:
     def __init__(self, models: Path = fetch.MODELS, keys: dict[str, str] | None = None, cores: int | None = None,
                  ollama: tuple[str, str] = ("http://localhost:11434", "llama3.2:1b"),
@@ -178,12 +185,11 @@ class Parts:
         from src.control.session import ASKED, MOMENT, THROUGH, TROUBLE
         a, name = assistant or MAVA, choice
         line_up = {i: self._load(i) for i in self._stand_ins("speaks", choice)}
-        own = VOICE[a["base"]] if choice == self.speaks_for(a) or choice.endswith("kokoro") and a["base"] != "abby" else None
-        if own:                    # the page may choose another service; then that service's usual voice speaks
+        if own := _own_voice(choice, a["base"]):   # the page may choose another service; then that service's usual voice speaks
             c = a["c"]
             for i in line_up:
-                if i == choice or i.endswith("kokoro") and a["base"] != "abby":
-                    line_up[i] = line_up[i].like(own, c["pace"], c["pitch"])
+                if there := _own_voice(i, a["base"]):
+                    line_up[i] = line_up[i].like(there, c["pace"], c["pitch"])
             name = f"{choice}|{own}|{c['pace']}|{c['pitch']}"
         return StoredLines(Voices(line_up, rests=self._rests, tell=self._heard_of), self._data / "lines", name,
                            [a["greet"], BACK.format(a["name"]), THROUGH, TROUBLE, MOMENT, ASKED, *STATE_LINES.values(), STILL_THERE, GOODBYE, PERSON, OFFER])
