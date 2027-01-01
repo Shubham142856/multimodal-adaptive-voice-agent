@@ -112,7 +112,7 @@ arrived. The same idea works for the voice on your computer, where it halved the
 
 | | |
 |---|---|
-| OpenRouter | $0.19 for all tests. The account has no purchased credit, and the Inworld voice refuses since. Other voices still answer. |
+| OpenRouter | $0.20 for all tests. The account has no purchased credit, and the Inworld voice refuses since. Other voices still answer. |
 | Groq | free plan, with limits per minute and per day |
 | On this computer | Parakeet, Silero, Smart Turn and Kokoro are free |
 
