@@ -13,7 +13,7 @@ standard MCP protocol, enabling the agent orchestrator and sub-agents to
 retrieve grounding context through the same interface as external business tools.
 """
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Header
 from pydantic import BaseModel
 from typing import Any, Dict, List, Optional
 import time
@@ -55,7 +55,8 @@ async def list_tools() -> Dict[str, Any]:
 
 
 @router.post("/invoke", response_model=ToolExecutionRecord)
-async def invoke(req: InvokeRequest) -> ToolExecutionRecord:
+async def invoke(req: InvokeRequest, x_tool_key: Optional[str] = Header(None)) -> ToolExecutionRecord:
+    check_tool_key(req.tool, x_tool_key)
     start = time.perf_counter()
 
     if req.tool != "search_knowledge_base":

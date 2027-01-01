@@ -984,6 +984,21 @@
     }
   };
 
+  // Deciding from another computer needs the staff key. It is asked for once and kept until the tab closes.
+  const decide = async (url, body) => {
+    const send = () => fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Staff-Key': sessionStorage.getItem('staffKey') || '' },
+      body: JSON.stringify(body)
+    });
+    const res = await send();
+    if (res.status !== 401) return res;
+    const key = prompt('Staff key');
+    if (!key) return res;
+    sessionStorage.setItem('staffKey', key);
+    return send();
+  };
+
   // Wire Human Approval / Rejection Gate Buttons
   const btnApprove = document.getElementById('btn-approve-action');
   if (btnApprove) {
@@ -992,11 +1007,7 @@
       btnApprove.disabled = true;
       btnApprove.innerText = 'APPROVING...';
       try {
-        const res = await fetch(`${apiBase}/cases/${currentCaseId}/approve`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ approved_by: 'operator_console' })
-        });
+        const res = await decide(`${apiBase}/cases/${currentCaseId}/approve`, { approved_by: 'operator_console' });
         if (res.ok) {
           const d = await res.json();
           setCaseStatus(d.status);
@@ -1024,11 +1035,7 @@
       btnReject.disabled = true;
       btnReject.innerText = 'REJECTING...';
       try {
-        const res = await fetch(`${apiBase}/cases/${currentCaseId}/reject`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ rejected_by: 'operator_console', reason: 'Operator rejected binding action' })
-        });
+        const res = await decide(`${apiBase}/cases/${currentCaseId}/reject`, { rejected_by: 'operator_console', reason: 'Operator rejected binding action' });
         if (res.ok) {
           const d = await res.json();
           setCaseStatus(d.status);

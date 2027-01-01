@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     # Hosted Backend (Opt-in acceleration, e.g. Groq, Cerebras, vLLM)
     hosted_api_key: str | None = None
     hosted_base_url: str = "https://api.groq.com/openai/v1"
-    hosted_model: str = "llama-3.1-8b-instant"
+    hosted_model: str = "openai/gpt-oss-20b"
     hosted_timeout: int = 30
 
     # Storage Paths
@@ -34,8 +34,11 @@ class Settings(BaseSettings):
     tts_voice: str = "en-US-AriaNeural"
 
     # Server Configuration
-    server_host: str = "0.0.0.0"
+    server_host: str = "127.0.0.1"   # this computer only; set STAFF_KEY before opening it to a network
     server_port: int = 8000
+    allowed_origins: str = "http://localhost:8000,http://127.0.0.1:8000"   # websites that may call the API, comma separated
+    staff_key: str | None = None     # needed to approve refunds from another computer
+    mcp_key: str | None = None       # shared with a tool server that runs as another process
     log_level: str = "INFO"
     debug: bool = True
 

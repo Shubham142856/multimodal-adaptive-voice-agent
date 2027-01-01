@@ -290,13 +290,18 @@ async def get_ticket(ticket_id: str) -> Dict[str, Any]:
     return {"found": False, "ticket_id": ticket_id, "error": "Ticket not found."}
 
 
+def orders_of(customer_id: str) -> list[str]:
+    """Order numbers on this customer's account."""
+    return [k for k, o in _ORDERS.items() if o["customer_id"] == customer_id.upper()]
+
+
 async def check_refund_eligibility(
     order_id: str,
     customer_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Check whether an order is eligible for refund. ACTIONABLE — read-only."""
     order = _ORDERS.get(order_id.upper())
-    if not order:
+    if not order or (customer_id and order["customer_id"] != customer_id.upper()):
         return {
             "eligible": False,
             "order_id": order_id,
@@ -311,14 +316,17 @@ async def check_refund_eligibility(
         order["payment_status"] != "completed" and payment_completed
     )
 
-    eligible = within_window and payment_completed
+    refunded = bool(payment and payment["refund_id"])
+    eligible = bool(within_window and payment_completed and not refunded)
     reason_parts = []
     if payment_mismatch:
         reason_parts.append("payment_mismatch: payment settled but order status not updated")
     if not within_window:
-        reason_parts.append("return window expired")
+        reason_parts.append("return window expired" if order_delivered else "it has not been delivered yet")
     if not payment_completed:
         reason_parts.append("payment not confirmed in billing system")
+    if refunded:
+        reason_parts.append("it was already refunded")
 
     return {
         "eligible": eligible,
@@ -327,9 +335,9 @@ async def check_refund_eligibility(
         "payment_status": payment["status"] if payment else "unknown",
         "payment_mismatch": payment_mismatch,
         "return_deadline": order.get("return_deadline"),
-        "refund_amount": order["total"] if eligible or payment_mismatch else 0.0,
+        "refund_amount": order["total"] if eligible else 0.0,
         "reason": "; ".join(reason_parts) if reason_parts else "eligible for refund",
-        "recommended_action": "request_refund" if (eligible or payment_mismatch) else "deny_refund",
+        "recommended_action": "request_refund" if eligible else "deny_refund",
     }
 
 
@@ -345,16 +353,22 @@ async def request_refund(
 
     The registry enforces that this tool is only called when:
       policy_approved=True AND evidence_ref is not None.
+    Whoever calls it, the order decides: its owner, its total, its return window, and one refund per order.
     """
     order = _ORDERS.get(order_id.upper())
-    if not order:
+    if not order or order["customer_id"] != customer_id.upper():
         return {"success": False, "error": f"Order '{order_id}' not found."}
+    if not 0 < amount <= order["total"]:      # also refuses "not a number"
+        return {"success": False, "error": f"The amount must be above 0 and at most {order['total']}."}
 
-    refund_id = f"REF-{int(time.time()) % 100000:05d}"
-    # Mark the payment as refunded in our mock store
-    payment = _PAYMENTS.get(order.get("payment_id", ""))
-    if payment:
-        payment["refund_id"] = refund_id
+    payment = _PAYMENTS[order["payment_id"]] if order.get("payment_id") in _PAYMENTS else None
+    repeated = bool(payment and payment["refund_id"])
+    if not repeated:
+        check = await check_refund_eligibility(order_id, customer_id)
+        if not check["eligible"]:
+            return {"success": False, "error": f"Order {order['order_id']} cannot be refunded: {check['reason']}."}
+        payment.update(refund_id=f"REF-{int(time.time()) % 100000:05d}", refunded=amount)
+    refund_id, amount = payment["refund_id"], payment["refunded"]
 
     return {
         "success": True,
@@ -362,6 +376,7 @@ async def request_refund(
         "order_id": order_id,
         "customer_id": customer_id,
         "amount_refunded": amount,
+        "already_refunded": repeated,
         "currency": order.get("currency", "USD"),
         "reason": reason,
         "approved_by": approved_by or "system",

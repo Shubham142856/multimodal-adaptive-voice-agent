@@ -11,10 +11,11 @@ MCP server is mounted on the same FastAPI instance (which is the default
 local deployment mode).  Remote MCP servers can be configured via
 base_url overrides.
 
-Fallback behaviour: if an MCP server is unreachable (timeout or connection
-error), the client falls back to calling the tool directly through the
-local ToolRegistry, logs a warning, and continues — ensuring the agent
-loop is never blocked by an unavailable MCP server.
+Fallback behaviour: if nothing answers at the address, the request never left,
+so the tool runs directly through the local ToolRegistry. If the request did
+leave but the answer is missing or is an error, the tool may already have run.
+Then only tools that just look something up are run again; for the others the
+error is returned, because a refund must not run twice.
 """
 
 import logging
@@ -85,19 +86,19 @@ class MCPClient:
         }
 
         try:
+            from src.api.access import TOOL_KEY
             async with httpx.AsyncClient(timeout=self.timeout) as client:
-                resp = await client.post(url, json=payload)
+                resp = await client.post(url, json=payload, headers={"X-Tool-Key": TOOL_KEY})
                 resp.raise_for_status()
                 data = resp.json()
                 # Deserialise the ToolExecutionRecord returned by the server
                 return ToolExecutionRecord(**data)
 
         except (httpx.RequestError, httpx.HTTPStatusError) as exc:
-            logger.warning(
-                "MCP server '%s' unreachable (%s); falling back to local registry.",
-                server, exc,
-            )
-            if self.fallback_to_registry:
+            never_left = isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout))
+            only_looks = tool_registry.list_tools().get(tool_name) == "INFORMATIONAL"
+            if self.fallback_to_registry and (never_left or only_looks):
+                logger.warning("MCP server '%s' did not answer (%s); running '%s' here.", server, exc, tool_name)
                 return await tool_registry.execute(
                     tool_name=tool_name,
                     call_id=call_id,
@@ -105,14 +106,14 @@ class MCPClient:
                     policy_approved=policy_approved,
                     evidence_ref=evidence_ref,
                 )
-            # No fallback — return an error record
+            logger.warning("MCP server '%s' gave no usable answer for '%s' (%s); not running it again.", server, tool_name, exc)
             import time
             return ToolExecutionRecord(
                 call_id=call_id,
                 tool_name=tool_name,
                 arguments=arguments,
                 policy_approved=policy_approved,
-                error=f"MCP server '{server}' unreachable: {exc}",
+                error=f"No usable answer from the '{server}' tool server: {exc or type(exc).__name__}",
                 execution_time_ms=0.0,
             )
 

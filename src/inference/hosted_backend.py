@@ -23,7 +23,7 @@ class HostedInferenceBackend(InferenceBackend):
     ) -> None:
         self.api_key = api_key or getattr(settings, "hosted_api_key", None) or ""
         self.base_url = (base_url or getattr(settings, "hosted_base_url", "https://api.groq.com/openai/v1")).rstrip("/")
-        self.model = model or getattr(settings, "hosted_model", "llama-3.1-8b-instant")
+        self.model = model or settings.hosted_model
         self.timeout = timeout or float(getattr(settings, "hosted_timeout", 30))
 
     async def generate(
@@ -54,6 +54,10 @@ class HostedInferenceBackend(InferenceBackend):
         # empty content fields. Disable thinking for reliable text output.
         if "qwen" in self.model.lower() or "qwen3" in self.model.lower():
             payload["thinking"] = {"type": "disabled"}
+
+        # These think before they answer, and the thinking counts towards max_tokens.
+        if "gpt-oss" in self.model.lower():
+            payload["reasoning_effort"] = "low"
 
         # Resolve endpoint: if base_url ends with /chat/completions, use it; otherwise append /chat/completions
         endpoint = self.base_url

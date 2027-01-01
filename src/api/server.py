@@ -9,9 +9,10 @@ import logging
 
 import httpx
 from typing import Any, Dict, List, Optional
-from fastapi import FastAPI, HTTPException, WebSocket, UploadFile, File
+from fastapi import Depends, FastAPI, HTTPException, WebSocket, UploadFile, File
 from pydantic import BaseModel, Field
 
+from src.api.access import staff_only
 from src.config import settings
 from src.memory.store import MemoryStore
 from src.memory.semantic_store import SemanticMemoryStore
@@ -38,8 +39,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=[o.strip() for o in settings.allowed_origins.split(",") if o.strip()],
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -483,7 +483,7 @@ async def get_case_timeline(case_id: str) -> Dict[str, Any]:
         raise HTTPException(status_code=404, detail=str(exc))
 
 
-@app.post("/cases/{case_id}/approve", tags=["agent"])
+@app.post("/cases/{case_id}/approve", tags=["agent"], dependencies=[Depends(staff_only)])
 async def approve_case_action(case_id: str, req: ApproveActionRequest) -> Dict[str, Any]:
     """Human approves a pending BINDING action for the case.
 
@@ -502,7 +502,7 @@ async def approve_case_action(case_id: str, req: ApproveActionRequest) -> Dict[s
         raise HTTPException(status_code=404, detail=f"Case '{case_id}' not found.")
 
 
-@app.post("/cases/{case_id}/reject", tags=["agent"])
+@app.post("/cases/{case_id}/reject", tags=["agent"], dependencies=[Depends(staff_only)])
 async def reject_case_action(case_id: str, req: RejectActionRequest) -> Dict[str, Any]:
     """Human rejects a pending BINDING action — case is escalated."""
     try:

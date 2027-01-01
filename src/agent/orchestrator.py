@@ -25,6 +25,7 @@ At each step the orchestrator:
   6. REPLAN   — if verification fails or new evidence changes the picture, replan.
 """
 
+import json
 import logging
 import re
 import uuid
@@ -36,6 +37,7 @@ from src.agent.subagents import ComplianceAgent, ResolutionAgent, TriageAgent
 from src.memory.store import MemoryStore
 from src.models.contracts import MemoryProvenance, TemporalMemoryEvent
 from src.mcp.client import MCPClient
+from src.tools.business_tools import orders_of
 from src.tools.registry import tool_registry
 
 logger = logging.getLogger(__name__)
@@ -56,6 +58,9 @@ _TOOL_SERVER_MAP: Dict[str, str] = {
     "escalate_to_human":        "ticket",
     "search_knowledge_base":    "knowledge",
 }
+
+# These need to know which order the caller means
+_ORDER_TOOLS = {"get_order", "get_order_status", "check_refund_eligibility", "request_refund"}
 
 
 class AgentOrchestrator:
@@ -128,6 +133,17 @@ class AgentOrchestrator:
         self.case_manager.transition(case_id, CaseStatus.INVESTIGATING,
                                      reason=f"{len(plan_steps)}-step resolution plan created")
 
+        # ── Which order? Only one on the caller's own account, never a guess ──
+        question: Optional[str] = None
+        if any(step["tool"] in _ORDER_TOOLS for step in plan_steps):
+            entities = {**entities, "order_id": self._order_for(customer_id, entities)}
+            if not entities["order_id"]:
+                named = self._extract_entities(utterance).get("order_id")
+                question = (f"I can't find order {named} on your account. " if named else "") + "Which order is this about?"
+                self.case_manager.update_case_field(case_id, "next_action", "Ask the customer for the order number")
+                plan_steps = []
+        refusal: Optional[str] = None
+
         # ── RETRIEVE + ACT + VERIFY loop ───────────────────────────────────
         executed_tools = []
         evidence_refs = []
@@ -143,6 +159,17 @@ class AgentOrchestrator:
 
             logger.info("STEP %d/%d | %s | risk=%s | args=%s",
                         i + 1, len(plan_steps), tool_name, risk, args)
+
+            # ── Nobody is asked to approve what the order does not allow ───
+            if tool_name == "request_refund":
+                check = next((r.result for r in executed_tools if r.tool_name == "check_refund_eligibility" and r.result), None)
+                if not check or not check.get("eligible"):
+                    refusal = (check or {}).get("reason") or "I could not check whether a refund is possible"
+                    self.case_manager._add_timeline_event(
+                        case_id=case_id, event_type="refund_not_possible", tool_name=tool_name,
+                        description=f"No refund was proposed for {args['order_id']}: {refusal}", provenance="tool_verified",
+                    )
+                    continue
 
             # ── BINDING gate: pause for human approval ─────────────────────
             if risk == "BINDING":
@@ -216,7 +243,13 @@ class AgentOrchestrator:
         case = self.case_manager.get_case(case_id)
         timeline = self.case_manager.get_case_timeline(case_id)
 
-        if pending_approval:
+        if question:
+            agent_response = question
+        elif refusal:
+            self.case_manager.transition(case_id, CaseStatus.ESCALATED, reason=f"No refund possible: {refusal}")
+            agent_response = (f"I can't refund order {entities['order_id']}: {refusal}. "
+                              "I've passed this on so that a colleague can look at it.")
+        elif pending_approval:
             agent_response = self._build_approval_pending_response(
                 category, pending_approval, evidence_refs
             )
@@ -283,29 +316,14 @@ class AgentOrchestrator:
         utterance = row.get("utterance", "")
         customer_id = row["customer_id"]
         entities = self._extract_entities(utterance)
+        entities["order_id"] = self._order_for(customer_id, entities)
 
-        # Synthesise a prior-results context from timeline evidence so that
-        # _resolve_args can pick up order totals for request_refund.
+        # What runs is what was approved: the amount comes from the request that the approver saw.
         timeline = self.case_manager.get_case_timeline(case_id)
-        prior_results = []
-        for event in timeline:
-            if event.get("event_type") == "investigation_step" and event.get("tool_name"):
-                if event["tool_name"] == "get_order":
-                    from src.tools.business_tools import get_order
-                    order_id = entities.get("order_id", "A81")
-                    try:
-                        order_result = await get_order(order_id)
-
-                        class _FakeRecord:
-                            def __init__(self, name, result):
-                                self.tool_name = name
-                                self.result = result
-
-                        prior_results.append(_FakeRecord("get_order", order_result))
-                    except Exception:
-                        pass
-
-        args = self._resolve_args(pending_tool, customer_id, entities, prior_results)
+        asked = [json.loads(e["metadata"] or "{}") for e in timeline if e["event_type"] == "approval_required"][-1]
+        args = self._resolve_args(pending_tool, customer_id, entities, [])
+        if "amount" in args:
+            args["amount"] = asked.get("amount") or 0.0
 
         # Execute the BINDING tool now that we have approval + evidence_ref
         server = _TOOL_SERVER_MAP.get(pending_tool, "billing")
@@ -318,7 +336,8 @@ class AgentOrchestrator:
             evidence_ref=evidence_ref,
         )
 
-        if record.result and not record.error:
+        problem = record.error or (record.result or {}).get("error") or (None if record.result else "no answer")
+        if not problem:
             self.case_manager.add_investigation_step(
                 case_id=case_id,
                 tool_name=pending_tool,
@@ -334,16 +353,17 @@ class AgentOrchestrator:
         else:
             self.case_manager.transition(
                 case_id, CaseStatus.INVESTIGATING,
-                reason=f"BINDING action failed: {record.error}"
+                reason=f"BINDING action not confirmed: {problem}"
             )
-            response = f"I attempted to process {pending_tool} but encountered an issue: {record.error}. A ticket has been created for follow-up."
+            self.case_manager.update_case_field(case_id, "next_action", f"Check by hand whether {pending_tool} ran")
+            response = "I can't confirm that it went through yet. A colleague has to check it."
 
         return {
             "case_id": case_id,
             "status": self.case_manager.get_case(case_id)["status"],
             "tool_executed": pending_tool,
             "result": record.result,
-            "error": record.error,
+            "error": problem,
             "agent_response": response,
             "timeline": self.case_manager.get_case_timeline(case_id),
         }
@@ -416,6 +436,13 @@ class AgentOrchestrator:
 
         return entities
 
+    def _order_for(self, customer_id: str, entities: Dict[str, Any]) -> Optional[str]:
+        """The order the caller means, if it is theirs. Without a number, their only order."""
+        own, named = orders_of(customer_id), entities.get("order_id")
+        if named:
+            return named if named in own else None
+        return own[0] if len(own) == 1 else None
+
     def _resolve_args(
         self,
         tool_name: str,
@@ -430,12 +457,8 @@ class AgentOrchestrator:
             if record.result:
                 prior[record.tool_name] = record.result
 
-        order_id = entities.get("order_id") or prior.get("get_customer", {}).get("order_id", "A81")
-        amount = entities.get("amount")
-
-        # If we retrieved an order, use its total as the refund amount
-        if not amount and "get_order" in prior:
-            amount = prior["get_order"].get("total", 0.0)
+        order_id = self._order_for(customer_id, entities)
+        amount = prior.get("get_order", {}).get("total")      # never a figure that the caller named
 
         arg_map: Dict[str, Dict[str, Any]] = {
             "get_customer":             {"customer_id": customer_id},

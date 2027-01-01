@@ -7,7 +7,7 @@ from src.api.server import app
 
 @pytest.fixture
 def client():
-    return TestClient(app)
+    return TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 50000))
 
 
 def test_console_html_serving(client):

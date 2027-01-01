@@ -8,10 +8,11 @@ Exposes:
 Tools: create_ticket (ACTIONABLE), update_ticket (ACTIONABLE), get_ticket (INFORMATIONAL)
 """
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Header
 from pydantic import BaseModel
 from typing import Any, Dict, Optional
 
+from src.api.access import check_tool_key
 from src.tools.registry import tool_registry
 from src.models.contracts import ToolExecutionRecord
 
@@ -67,7 +68,8 @@ async def list_tools() -> Dict[str, Any]:
 
 
 @router.post("/invoke", response_model=ToolExecutionRecord)
-async def invoke(req: InvokeRequest) -> ToolExecutionRecord:
+async def invoke(req: InvokeRequest, x_tool_key: Optional[str] = Header(None)) -> ToolExecutionRecord:
+    check_tool_key(req.tool, x_tool_key)
     if req.tool not in _TOOLS:
         return ToolExecutionRecord(
             call_id=req.call_id, tool_name=req.tool, arguments=req.arguments,
