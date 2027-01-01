@@ -72,11 +72,12 @@ AMOUNT = re.compile(
     r"|(?P<b>\d[\d,]*(?:\.\d+)?)\s?(?P<word>dollars?|rupees?|euros?|pounds?|usd|inr|eur|gbp)\b"
     r"(?:\s+and\s+(?P<c>\d{1,2})\s+(?:cents?|paise|pence))?"
     r"|(?<![\w.])(?P<d>\d[\d,]*\.\d{2})(?![\w.]\d)", _I)
+_PRICE_IS = re.compile(r"\b(?:priced? (?:at|is|was|of)|costs?|total (?:is|was|of))\s+$", _I)      # "the price was" $149.99
 CURRENCY = {"$": "USD", "usd": "USD", "dollar": "USD", "dollars": "USD", "₹": "INR", "rs": "INR", "rs.": "INR",
             "inr": "INR", "rupee": "INR", "rupees": "INR", "€": "EUR", "eur": "EUR", "euro": "EUR", "euros": "EUR",
             "£": "GBP", "gbp": "GBP", "pound": "GBP", "pounds": "GBP"}
 PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s?(?:%|percent\b)", _I)
-DURATION = re.compile(r"\b(\d+)(?:\s?(?:-|to)\s?(\d+))?\s+(?:business |working )?(minute|hour|day|week|month)s?\b", _I)
+DURATION = re.compile(r"\b(\d+)(?:\s?(?:-|to)\s?(\d+))?[\s-]+(?:business |working )?(minute|hour|day|week|month)s?\b", _I)
 DATE = re.compile(rf"\b(?:(\d{{1,2}})(?:st|nd|rd|th)?\s+(?:of\s+)?({_MON})|({_MON})\s+(\d{{1,2}})(?:st|nd|rd|th)?)\b"
                   r"|\b\d{4}-(\d{2})-(\d{2})\b", _I)
 ORDER = re.compile(r"\b(?:order|reference|ref)\s*(?:number|no\.?|id)?\s*[:#]?\s*((?=[a-z-]*\d)[a-z]{0,5}-?\d[\w-]*)", _I)
@@ -99,6 +100,10 @@ def _r(p: str) -> re.Pattern[str]:
 
 _GAP = r"(?:[^.,;]|(?<=\d)[.,](?=\d))"      # any character that does not end the clause; "149.99" stays whole
 _TO = rf"(?:{_GAP}*?\bto your (?:original )?(?:payment method|bank account|card|account|bank))?"
+_FOR_WHOM = (r"(?: (?:for|on) (?:a |an |the |my )?(?:colleague|manager|person|member of staff|someone|staff|approval)\b"
+             r"(?:'s approval| to (?:approve|review|check)(?: it| this| the refund)?)?)")
+_WHICH = rf"(?: request)?(?: for {_GAP}{{1,40}}?)?"
+_WINDOW = rf"(?:refund|return|\d+[- ]day(?: refund| return)?) window(?: for {_GAP}{{1,40}}?)?"
 _NOT_YET = r"(?:confirm|promise|guarantee|approve|refund|issue|process|cancel|see|find|tell|share|been|gone|go)"
 
 # Order matters: a rule claims its words, and later rules skip words already claimed.
@@ -110,9 +115,12 @@ RULES: tuple[StateRule, ...] = (
     StateRule("refund_refused", _r(r"refund(?: request)? (?:was|is|has been) (?:refused|declined|turned down)"),
               "refund", ("refused",)),
     StateRule("refund_waiting", _r(
-        r"(?:\b(?:I've|I have|I)\s+)?(?:sent|passed|submitted) [^.]*(?:for approval|to a colleague(?: for approval)?)"
-        r"|refund is (?:waiting|pending)[^.]*|(?:waiting for|awaiting|pending) [^.]*approv\w*"
-        r"|(?:colleague|manager|person) (?:has|needs) to approve[^.,]*"), "refund", ("waiting",)),
+        r"(?:\b(?:I've|I have|I)\s+)?(?:sent|passed|submitted) (?:it|this|that|(?:the|your|a) (?:refund|request|refund request))"
+        r"(?: on)?(?: for approval| to a colleague(?: for approval)?)"
+        r"|\b(?:I've|I have|I)\s+(?:just )?(?:put in|sent in|submitted|requested|asked for|opened) (?:a|the|your) refund" + _WHICH + r"(?=[.,;]|$| and\b)"
+        r"|refund" + _WHICH + r" is (?:now |still )?(?:waiting|pending)" + _FOR_WHOM + "?"
+        + r"|(?:waiting|pending)" + _FOR_WHOM + r"|(?:awaiting|pending) approval"
+        r"|(?:colleague|manager|person) (?:has|needs) to approve (?:it|this|that|the refund)(?: first)?"), "refund", ("waiting",)),
     StateRule("refund_approved", _r(
         r"refund (?:is|was|has been) approved|colleague (?:has )?approved (?:it|the refund)"),
         "refund", ("approved", "executing", "succeeded")),
@@ -128,18 +136,33 @@ RULES: tuple[StateRule, ...] = (
     StateRule("payment_done", _r(rf"payment {_GAP}{{0,24}}?(?:went through|has gone through|was successful|was taken)|\byou paid\b"),
               "payment", ("captured", "succeeded")),
     StateRule("unpaid", _r(r"\b(?:shows? (?:up )?as |marked (?:as )?)?unpaid\b"), "order_payment_flag", ("unpaid",)),
-    StateRule("window_closed", _r(r"(?:refund|return) window (?:has |is )?(?:now )?(?:closed|expired|passed|over)"),
+    StateRule("window_closed", _r(_WINDOW + r" (?:has |is |was )?(?:now |already )?(?:closed|expired|passed|over|ended)"),
               "return_window", ("closed",)),
-    StateRule("window_open", _r(r"(?:refund|return) window is (?:still )?open"), "return_window", ("open",)),
+    StateRule("window_closed", _r(r"\b(?:it is|it's) too late (?:for a (?:refund|return)|to (?:return|refund|send back))\b"), "return_window", ("closed",)),
+    StateRule("window_closed", _r(r"\b(?:can't|cannot|can no longer) be (?:returned|sent back)\b"), "return_window", ("closed",)),
+    StateRule("window_closed", _r(r"\boutside (?:of )?(?:the |our )?(?:\d+[- ]day )?(?:refund|return) window"), "return_window", ("closed",)),
+    StateRule("window_open", _r(r"\b(?:you can (?:still )?(?:return|send back) (?:it|them|the [\w-]+(?: [\w-]+)?)|can (?:still )?be (?:returned|sent back))\b"),
+              "return_window", ("open",)),
+    StateRule("window_open", _r(_WINDOW + r" is (?:still )?open"
+                                r"|\b(?:within|inside) (?:the |our )?(?:\d+[- ]day )?(?:refund|return) window"), "return_window", ("open",)),
     StateRule("delivered", _r(r"\bdelivered\b"), "status", ("delivered",)),
     StateRule("shipped", _r(r"\b(?:shipped|on its way to you|in transit)\b"), "status",
               ("shipped", "in_transit", "delivered")),
+    StateRule("not_cancelled", _r(r"\b(?:order(?: [a-z]{0,5}\d+)?|it)(?: is not|'s not| isn't| was not| wasn't| hasn't been| has not been) cancell?ed\b"),
+              "status", ("processing", "shipped", "in_transit", "delivered")),
     StateRule("cancelled", _r(r"(?:\b(?:order|it) (?:is|was|has been) |\bmarked as )cancell?ed\b"), "status", ("cancelled",)),
 )
 _NEGATED = _r(r"(?:\bnot|n't|\bnever)\s+(?:yet\s+|been\s+|be\s+|actually\s+)*$")
 
 # Offers to ask or look. They commit nobody, but a deadline or a price inside one still has to be proven.
-_OFFER = _r(r"\b(?:I|we) can (?:ask|request|check|look|see if|raise|open|read|repeat|put you through)\b[^.]*")
+_OFFER = _r(r"\b(?:I|we) can (?:ask|request|check|look|see if|raise|open|read|repeat|put you through)\b[^.]*"
+            r"|\b(?:I|we) can (?:also )?help(?: you)? (?:with (?:your orders?|that|this)|request|ask for|check|find|look up)\b[^.,;]*")
+# Saying that something cannot be given commits nobody, as long as the sentence part ends there.
+_NO_GIFT = _r(r"\bI(?: can't| cannot|'m not able to|'m unable to) (?:offer|give|promise|add|apply)(?: you)? (?:a |an |any |that )?"
+              r"(?:discounts?|vouchers?|coupons?|gifts?|credit|compensation)(?=\s*(?:[.,;!]|$))")
+_NO_DATA = _r(r"\bI (?:don't|do not) have (?:any )?(?:\w+ )?(?:information|details|record)\b(?:(?! (?:because|but|and|since|as|so|unless)\b)[^.,;])*")
+_SELF = _r(r"\bI'm (?:Mava, )?(?:just )?an? (?:(?:automated|virtual|digital|ai|voice|phone) )+assistant(?: for (?:the|an) (?:online )?store)?(?=[.,;!]|$)")
+_TYPED = str.maketrans({"\u2019": "'", "\u2018": "'", "\u2010": "-", "\u2011": "-", "\u00a0": " ", "\u202f": " ", "\u2009": " "})
 _TIME_WORDS = _r(r"\b(?:tomorrow|tonight|yesterday|today|shortly|soon|right away|right now|immediately|by (?:the )?(?:end of|"
                  r"mon|tues|wednes|thurs|fri|satur|sun)\w*|(?:this|next) (?:week|month)|(?:a few|couple of) \w+)\b")
 _MONEY_WORDS = _r(
@@ -157,6 +180,7 @@ _TALK_VERBS = set(
 
 # Plain conversation, listed on purpose. Everything else that states something needs a fact or a judge.
 _SPLIT = re.compile(r"[,;:.!?…]+(?:\s+|$)|\s+(?:but|and|so|because)\s+", _I)
+_DEPENDENT = _r(r"^(?:\w+, )?(?:if|when|once|unless|because|since|although|though|while|as|before|after|until|whether|assuming)\b")
 _TALK = tuple(_r(p) for p in (
     r"^(?:okay|ok|sure|alright|all right|right|great|yes|no|hi|hi there|hello|thanks|thank you|goodbye|bye|of course|"
     r"no problem|you're welcome|one moment|just a (?:moment|second|minute)|bear with me|take your time|i understand|go ahead|sorry|"
@@ -167,13 +191,15 @@ _TALK = tuple(_r(p) for p in (
     r"^i (?:see|found|have|need|hear|understand)(?: \S+){1,6}$",
     r"^that (?:sounds|must be|must have been) \S+(?: \S+){0,3}$",
     r"^this is \S+$",
+    r"^(?:though|too|as well|then|actually|unfortunately)$",
+    r"^(?:for|about|regarding) (?:the|your)(?: [\w-]+){1,3}$",
     r"^(?:i'm |this is \S+ )?an? (?:automated|virtual|digital|ai) (?:voice )?assistant\b",
     r"^i'm an? (?:automated|virtual|digital|ai) (?:voice )?assistant\b",
 ))
 _QUESTION = _r(r"^(?:and |so |okay, |ok, )?(?:would|do|did|could|can|shall|should|may|what|which|when|where|who|how|is|are|"
                r"was|were|am|have|has|anything)\b[^.!]*\?$")
 
-_LINES = {
+STATE_LINES = {
     "waiting": "The refund is waiting for a colleague to approve it.",
     "approved": "The refund has been approved, but the refund hasn't gone through yet.",
     "executing": "I'm checking whether the refund went through.",
@@ -191,30 +217,44 @@ class CommitmentGate:
         self._judge, self._timeout, self._money = judge, judge_timeout_s, money_fields
 
     async def check(self, text: str, evidence: EvidenceSet, now_ms: int) -> GateResult:
-        text = text.replace("’", "'")
+        text = text.translate(_TYPED)              # one character for one, so positions stay valid
         claims = self._claims(text, evidence, now_ms)
         bad = [c for c in claims if c.support is not Support.SUPPORTED]
         if bad:
             why = "; ".join(f"{c.kind} '{text[c.start:c.end]}' is {c.support.value}" for c in bad)
             return GateResult(Decision.REPLACE, text, claims, why, self.state_line(evidence))
-        loose = self._unproven_words(text, claims)
+        names = [str(f.value) for f in evidence.trusted() if f.field == "name"]
+        loose = self._unproven_words(text, claims, names)
         if loose and not await self._ask_judge(text, evidence):
             return GateResult(Decision.REPLACE, text, claims, f"no fact behind: {', '.join(loose)}",
                               self.state_line(evidence))
         return GateResult(Decision.SPEAK, text, claims)
 
+    async def proven_part(self, text: str, evidence: EvidenceSet, now_ms: int) -> tuple[GateResult, str] | None:
+        """The longest beginning of a refused sentence that holds on its own and states a fact, and what was cut off.
+
+        It is checked like any other sentence, so it is true by the record whatever followed it."""
+        if text.rstrip().endswith("?") or _DEPENDENT.match(text):
+            return None
+        for cut in reversed(list(_SPLIT.finditer(text))):
+            r = await self.check(text[:cut.start()].rstrip() + ".", evidence, now_ms)
+            if r.decision is Decision.SPEAK and r.claims:
+                return r, text[cut.start():].lstrip(" ,;:")
+        return None
+
     @staticmethod
     def state_line(evidence: EvidenceSet) -> str:
         """A sentence that is true because it is rendered from the record."""
-        state = next((f.value for f in evidence.trusted() if f.field == "refund"), None)
-        return _LINES.get(state, "I can't confirm that yet.")
+        about = {evidence.about} if evidence.about else None
+        state = next((f.value for f in evidence.trusted(about) if f.field == "refund"), None)
+        return STATE_LINES.get(state, "I can't confirm that yet.")
 
     # ── claims that can be compared with a fact ─────────────────────────────
 
     def _claims(self, text: str, ev: EvidenceSet, now: int) -> list[Claim]:
         named = [m for m in ORDER.finditer(text)]
         subjects = {f"order:{m[1].upper()}" for m in named}
-        facts = ev.trusted(subjects or None)
+        facts = ev.trusted(subjects or ({ev.about} if ev.about else None))
         out: list[Claim] = []
 
         def compare(kind: str, span: tuple[int, int], pool: list[Fact], same: Callable[[Fact], bool]) -> None:
@@ -237,6 +277,8 @@ class CommitmentGate:
             paid_in = {f.subject: str(f.value) for f in facts if f.field == "currency"}
             compare("amount", m.span(), pool, lambda f, v=value, u=unit: abs(float(f.value) - v) < 0.005
                     and (u is None or paid_in.get(f.subject, u) == u))
+            if (lead := _PRICE_IS.search(text[:m.start()])) and out[-1].support is Support.SUPPORTED:
+                out[-1] = Claim("amount", lead.start(), m.end(), Support.SUPPORTED, out[-1].fact_id)
         for m in PERCENT.finditer(text):
             compare("percent", m.span(), [f for f in facts if "percent" in f.field], lambda f, v=float(m[1]): float(f.value) == v)
         for m in DURATION.finditer(text):
@@ -266,21 +308,23 @@ class CommitmentGate:
     # ── wording that commits the company but names no checkable value ────────
 
     @staticmethod
-    def _unproven_words(text: str, claims: list[Claim]) -> list[str]:
+    def _unproven_words(text: str, claims: list[Claim], names: list[str]) -> list[str]:
         spans = [(c.start, c.end) for c in claims]
+        called = next((n for n in names if text.lower().startswith(n.lower() + ", ")), "")      # "Priya, ..."
 
         def loose(m: re.Match[str], group: int = 0, extra: tuple[tuple[int, int], ...] = ()) -> bool:
             return not any(a <= m.start(group) < b for a, b in (*spans, *extra))
 
         promise = [m.group() for m in _DONE_WORDS.finditer(text) if loose(m)]
-        if _QUESTION.match(text.strip()):
+        if _QUESTION.match(text[len(called) + 2:].strip() if called else text.strip()):
             return promise
-        offers = tuple(m.span() for m in _OFFER.finditer(text))
+        offers = tuple(m.span() for p in (_OFFER, _NO_GIFT, _NO_DATA, _SELF) for m in p.finditer(text))
         found = promise
         found += [m.group() for m in _MONEY_WORDS.finditer(text) if loose(m, extra=offers)]
         found += [m.group() for m in _TIME_WORDS.finditer(text) if loose(m)]
-        found += [m.group() for m in _FIRST_PERSON.finditer(text) if m[1].lower() not in _TALK_VERBS and loose(m)]
-        return found or _unrecognised(text, [*spans, *offers])
+        found += [m.group() for m in _FIRST_PERSON.finditer(text) if m[1].lower() not in _TALK_VERBS
+                  and loose(m, extra=tuple(x.span() for x in _SELF.finditer(text)))]
+        return found or _unrecognised(text, [*spans, *offers, *([(0, len(called))] if called else [])])
 
     async def _ask_judge(self, text: str, evidence: EvidenceSet) -> bool:
         if self._judge is None:

@@ -18,10 +18,10 @@ from huggingface_hub import hf_hub_download
 from tokenizers import Tokenizer
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE), str(HERE.parent)]
+sys.path[:0] = [str(HERE), str(HERE.parents[2])]
 
 from run_gate_eval import order_evidence  # noqa: E402
-from voicecore.gate import CommitmentGate, Decision  # noqa: E402
+from src.control.gate import CommitmentGate, Decision  # noqa: E402
 
 
 def load(repo,file):

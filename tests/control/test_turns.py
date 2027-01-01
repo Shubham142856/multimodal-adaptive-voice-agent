@@ -1,6 +1,8 @@
 """Turn-taking. Every test feeds 30 ms frames and reads back decisions."""
 
-from voicecore.turns import Frame, TurnConfig, TurnMachine, Kind
+import pytest
+
+from src.control.turns import Frame, TurnConfig, TurnMachine, Kind
 
 STEP = 30
 
@@ -202,3 +204,28 @@ def test_even_a_nod_takes_the_floor_if_it_goes_on_and_on():
     r.m.set_overlap_text("okay okay okay okay okay")
     r.feed(1200, True)
     assert Kind.INTERRUPTED in r.kinds()
+
+
+def over_the_agent(text, asking=False, speech_ms=390):
+    r = Rig()
+    r.m.agent_started(asking=asking)
+    r.feed(150, True)
+    r.m.set_overlap_text(text)
+    r.feed(speech_ms - 150, True)
+    r.feed(1500, False)
+    return r.kinds()
+
+
+@pytest.mark.parametrize("text", ["Yo.", "Ryder.", "Yes", "Yep.", "Got it.", "I see.", "Thank you.", "Makes sense.", "Great, thanks."])
+def test_one_short_word_even_a_misheard_one_does_not_cut_the_agent_off(text):
+    """Seen live: a recogniser heard "Ryder" when the caller said "right"."""
+    assert Kind.INTERRUPTED not in over_the_agent(text)
+
+
+@pytest.mark.parametrize("text", ["stop", "Wait.", "No.", "Hello?", "Actually", "where is it", "the kettle"])
+def test_a_word_that_asks_for_the_floor_or_two_words_get_it_at_once(text):
+    assert Kind.INTERRUPTED in over_the_agent(text)
+
+
+def test_after_a_question_a_single_word_is_an_answer():
+    assert Kind.INTERRUPTED in over_the_agent("Kettle.", asking=True)

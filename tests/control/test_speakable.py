@@ -1,7 +1,7 @@
 """The screen shows "$149.99 for A81". The voice needs something it cannot misread."""
 
 import pytest
-from voicecore.speakable import speakable
+from src.control.speakable import speakable
 
 
 @pytest.mark.parametrize("written, spoken", [

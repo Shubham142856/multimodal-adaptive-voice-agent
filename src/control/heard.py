@@ -11,7 +11,7 @@ it has played, and this ledger turns that into text.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 
 @dataclass(frozen=True)
@@ -41,6 +41,11 @@ class HeardLedger:
         ends = tuple(word_ends_ms) if word_ends_ms else None
         self._u.setdefault(utterance_id, _Utterance()).clauses.append(
             SentClause(clause_id, text, duration_ms, ends))
+
+    def resize(self, utterance_id: str, clause_id: str, duration_ms: int) -> None:
+        """A clip that is still being synthesised has an estimated length. This is the real one."""
+        u = self._u[utterance_id]
+        u.clauses = [replace(c, duration_ms=duration_ms) if c.clause_id == clause_id else c for c in u.clauses]
 
     def ack(self, utterance_id: str, played_ms: int) -> None:
         """Playback report from the client. Reports can arrive late or twice."""

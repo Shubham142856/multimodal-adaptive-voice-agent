@@ -3,7 +3,7 @@
 import random
 
 import pytest
-from voicecore.calibration import (Logistic, conformal_threshold, ece, isotonic, smallest_n)
+from src.control.calibration import (Logistic, conformal_threshold, ece, isotonic, smallest_n)
 
 
 def overconfident(n, seed):

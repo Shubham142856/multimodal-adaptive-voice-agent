@@ -1,7 +1,7 @@
 """Latency as the caller feels it, with nothing hidden."""
 
 import pytest
-from voicecore.trace import TooFewSamples, TurnTrace, percentile
+from src.control.trace import TooFewSamples, TurnTrace, percentile
 
 
 def test_wait_is_measured_from_the_callers_last_sound_to_the_first_audio_played():

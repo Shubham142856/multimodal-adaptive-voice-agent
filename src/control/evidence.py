@@ -7,6 +7,7 @@ What the caller says is recorded as theirs: useful for asking, not for asserting
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any, Iterable
 
@@ -29,10 +30,12 @@ class Fact:
 class EvidenceSet:
     def __init__(self) -> None:
         self._facts: dict[str, Fact] = {}
+        self.about: str | None = None          # what the conversation is about when a sentence names nothing
         self._current: dict[tuple[str, str], str] = {}   # newest trusted fact per subject and field
 
     def add_tool_result(self, tool: str, subject: str, data: dict[str, Any], now_ms: int,
                         ttl_ms: int | None = None) -> list[Fact]:
+        self.about = subject
         return [self._add(subject, k, v, tool, now_ms, ttl_ms, True) for k, v in data.items()]
 
     def add_tool_failure(self, tool: str, subject: str, reason: str, now_ms: int) -> Fact:
@@ -40,6 +43,13 @@ class EvidenceSet:
 
     def add_caller_statement(self, subject: str, field: str, value: Any, now_ms: int) -> Fact:
         return self._add(subject, field, value, "caller", now_ms, None, False)
+
+    def mention(self, text: str) -> None:
+        """Somebody named an order we know: from now on "it" means that one."""
+        known = {s for s, _ in self._current}
+        for m in re.finditer(r"\b[A-Za-z]{1,5}-?\d[\w-]*", text):
+            if (s := f"order:{m[0].upper()}") in known:
+                self.about = s
 
     def get(self, fact_id: str) -> Fact:
         return self._facts[fact_id]

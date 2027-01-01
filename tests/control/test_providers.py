@@ -3,7 +3,7 @@
 import asyncio
 
 import pytest
-from voicecore.providers import AllProvidersFailed, CircuitBreaker, FallbackChain, ProviderError
+from src.control.providers import AllProvidersFailed, CircuitBreaker, FallbackChain, ProviderError
 
 
 class Clock:

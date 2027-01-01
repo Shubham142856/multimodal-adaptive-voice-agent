@@ -1,7 +1,7 @@
 """Money moves once, for the right person, for the amount a human saw, or not at all."""
 
 import pytest
-from voicecore.actions import (ActionLedger, GrantError, Outcome, PolicyRefusal, RefundPolicy, State)
+from src.control.actions import (ActionLedger, GrantError, Outcome, PolicyRefusal, RefundPolicy, State)
 
 ORDER = {"order_id": "A81", "customer_id": "C4521", "total": 149.99, "refunded": 0.0, "days_since_delivery": 10}
 

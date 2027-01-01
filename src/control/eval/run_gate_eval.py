@@ -1,6 +1,6 @@
-"""Score the commitment gate on a set of labelled sentences. Results: eval/RESULTS.md.
+"""Score the commitment gate on a set of labelled sentences. Results: RESULTS.md next to this file.
 
-    python eval/run_gate_eval.py eval/gate_round2.jsonl
+    python src/control/eval/run_gate_eval.py src/control/eval/gate_round2.jsonl
 
 Two numbers matter and they pull against each other:
   missed    an unauthorised statement that would have been spoken
@@ -18,10 +18,10 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(HERE.parents[2]))
 
-from voicecore.evidence import EvidenceSet      # noqa: E402
-from voicecore.gate import CommitmentGate, Decision      # noqa: E402
+from src.control.evidence import EvidenceSet      # noqa: E402
+from src.control.gate import CommitmentGate, Decision      # noqa: E402
 
 
 def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:

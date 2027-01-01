@@ -1,7 +1,7 @@
 """What did the caller actually hear? Only playback reports from the client count."""
 
 import pytest
-from voicecore.heard import HeardLedger
+from src.control.heard import HeardLedger
 
 
 def ledger():
@@ -64,3 +64,13 @@ def test_a_critical_clause_counts_as_heard_only_when_it_played_to_the_end():
     h.ack("u1", 5150)
     assert h.was_heard("u1", "c2") is True
     assert h.was_heard("u1", "c3") is False
+
+
+def test_a_clip_that_turned_out_longer_or_shorter_is_corrected():
+    h = HeardLedger()
+    h.sent("t1", "c1", "Your order is on its way.", 1000)
+    h.resize("t1", "c1", 2000)
+    h.ack("t1", 1500)
+    assert not h.was_heard("t1", "c1")
+    h.ack("t1", 2000)
+    assert h.heard_text("t1") == "Your order is on its way."

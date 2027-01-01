@@ -19,7 +19,7 @@ from typing import Any, Callable
 
 from .actions import ActionLedger, Outcome, RefundPolicy
 from .gate import CommitmentGate
-from .session import Session, Tool, View
+from .session import BYTES_PER_MS, Session, Tool, View
 from .turns import Frame, TurnConfig, TurnMachine
 
 
@@ -69,6 +69,15 @@ class Scene:
     first_token_ms: int = 450
     tool_ms: int = 120
     gap_ms: int = 600
+    draft_from: float = 0.0
+    partial_every_ms: int | None = None
+    anticipate: Callable[[str], list[Any]] = lambda text: []
+    bridge_after_ms: int | None = None
+    notices: dict[str, Any] = field(default_factory=dict)
+    playback_short_ms: int = 0           # how much less the client reports than it was sent
+    voice_pieces: int = 1                # a clip arrives in this many pieces, 200 ms apart
+    typed: list[tuple[int, str]] = field(default_factory=list)         # (when, what)
+    announce: list[tuple[int, str]] = field(default_factory=list)
     voice: Callable[[str], tuple[int, int]] = lambda text: (len(text) * 60, 250)     # (duration, time to first audio)
 
 
@@ -77,6 +86,7 @@ class Result:
     events: list[dict[str, Any]] = field(default_factory=list)
     bank: dict[str, str] = field(default_factory=dict)
     spoken: list[dict[str, Any]] = field(default_factory=list)      # when each caller line really started
+    transcribed_overlaps: int = 0
     session: Session = None  # type: ignore[assignment]
 
 
@@ -103,6 +113,7 @@ async def _play(sc: Scene) -> Result:
 
     class Stt:
         async def transcribe(self, audio: bytes) -> str:
+            res.transcribed_overlaps += session.overlapping
             await asyncio.sleep(sc.stt_ms / 1000)
             return words(audio)
 
@@ -112,10 +123,13 @@ async def _play(sc: Scene) -> Result:
             return 0.95 if words(audio).endswith((".", "?", "!")) else 0.1
 
     class Voice:
-        async def synthesize(self, text: str) -> int:
+        async def stream(self, text: str) -> Any:
             duration, first = sc.voice(text)
             await asyncio.sleep(first / 1000)
-            return duration
+            for i in range(sc.voice_pieces):
+                if i:
+                    await asyncio.sleep(0.2)
+                yield bytes(BYTES_PER_MS * (duration * (i + 1) // sc.voice_pieces - duration * i // sc.voice_pieces))
 
     async def brain(view: View) -> Any:
         await asyncio.sleep(sc.first_token_ms / 1000)
@@ -149,12 +163,17 @@ async def _play(sc: Scene) -> Result:
         customer_id=sc.customer_id, machine=TurnMachine(TurnConfig(frame_ms=step)), transcriber=Stt(),
         turn_model=TurnModel(), brain=brain, voice=Voice(), gate=CommitmentGate(), ledger=ledger, send=send,
         tools={"get_order": Tool(get_order, lambda a: f"order:{str(a['order_id']).upper()}")},
-        actions={"request_refund": ("refund", refund)}, speculate=sc.speculate)
-    player.report = session.on_playback
+        actions={"request_refund": ("refund", refund)}, speculate=sc.speculate, draft_from=sc.draft_from,
+        partial_every_ms=sc.partial_every_ms, anticipate=sc.anticipate, bridge_after_ms=sc.bridge_after_ms, notices=sc.notices)
+    player.report = lambda turn, ms: session.on_playback(turn, max(0, ms - sc.playback_short_ms))
     session.start()
+    for when, text in sc.typed:
+        loop.call_later(when / 1000, session.on_text, text)
+    for when, text in sc.announce:
+        loop.call_later(when / 1000, session.announce, text)
 
-    queue, current, left, quiet, ended_at = list(sc.lines), 0, 0, 0, 0.0
-    while quiet < 2000:
+    queue, current, left, quiet, ended_at, now = list(sc.lines), 0, 0, 0, 0.0, 0.0
+    while quiet < 2000 or now < max((w for w, _ in [*sc.typed, *sc.announce]), default=0) + 200:
         now = session.now()
         if not left and queue:
             n = queue[0]
@@ -196,6 +215,9 @@ class _Player:
             if e["turn_id"] != self.turn:
                 self.turn, self.sent, self.played, self.held = e["turn_id"], 0, 0, False
             self.sent += e["duration_ms"]
+            self.clip = e["duration_ms"]
+        elif kind == "agent.audio_end":
+            self.sent += e["duration_ms"] - self.clip
         elif kind in ("agent.hold", "agent.release"):
             self.held = kind == "agent.hold"
         elif kind == "agent.cancel":

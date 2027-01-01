@@ -3,9 +3,9 @@
 import asyncio
 
 import pytest
-from voicecore.clauses import ClauseChunker
-from voicecore.evidence import EvidenceSet
-from voicecore.gate import CommitmentGate, Decision, Support
+from src.control.clauses import ClauseChunker
+from src.control.evidence import EvidenceSet
+from src.control.gate import CommitmentGate, Decision, Support
 
 
 # ── cutting the model's stream into clauses ─────────────────────────────────
@@ -258,3 +258,124 @@ def test_a_courtesy_does_not_carry_a_claim_through():
 def test_round_2_false_alarms_are_spoken(text):
     r = check(text)
     assert r.decision is Decision.SPEAK, r.reason
+
+
+# ── two orders in one call ─────────────────────────────────────────────────
+
+async def _two_orders():
+    ev = EvidenceSet()
+    ev.add_tool_result("get_order", "order:A81", {"order_id": "A81", "status": "delivered", "total": 149.99}, 0)
+    ev.add_tool_result("get_order", "order:B207", {"order_id": "B207", "status": "in_transit", "total": 39.5}, 0)
+    return ev
+
+
+async def test_a_sentence_without_an_order_number_is_about_the_order_last_looked_up():
+    ev = await _two_orders()
+    assert (await CommitmentGate().check("It was delivered.", ev, 0)).decision is Decision.REPLACE
+    assert (await CommitmentGate().check("It is in transit.", ev, 0)).decision is Decision.SPEAK
+
+
+async def test_the_topic_follows_the_order_that_was_mentioned_last():
+    ev = await _two_orders()
+    ev.mention("And what about order A81?")
+    assert (await CommitmentGate().check("It was delivered.", ev, 0)).decision is Decision.SPEAK
+    ev.mention("Thanks.")                       # names nothing, changes nothing
+    assert (await CommitmentGate().check("It was delivered.", ev, 0)).decision is Decision.SPEAK
+
+
+async def test_the_true_state_line_is_about_the_topic():
+    ev = await _two_orders()
+    ev.add_tool_result("ledger", "order:A81", {"refund": "succeeded"}, 0)
+    ev.mention("order B207")
+    assert CommitmentGate.state_line(ev) == "I can't confirm that yet."
+
+
+# ── what real models wrote, and what it must not open up ────────────────────
+
+WAITING, REFUSED = {"refund": "waiting"}, {"refund": "refused"}
+
+
+@pytest.mark.parametrize("state,text", [
+    (WAITING, "The refund for your wireless headphones is waiting for a colleague to approve it."),
+    (WAITING, "I've put in the refund request for A81, and it's waiting for a colleague to approve it."),
+    (WAITING, "I've requested a refund for your headphones."),
+    (REFUSED, "The refund request was declined because it is outside the 30\u2011day return window."),
+    (REFUSED, "The refund request was declined because the order is outside the 30 day return window."),
+    ({}, "I don't have warranty information for A81, and I can't offer a discount."),
+    ({}, "Priya, which order is it, the wireless headphones, the desk lamp, or the kettle?"),
+    ({}, "Priya, the payment went through."),
+    ({}, "It is too late to return the headphones."),
+    ({}, "No, it's too late for a refund."),
+])
+def test_true_sentences_that_real_models_wrote_are_spoken(state, text):
+    ev = evidence(**state)
+    ev.add_tool_result("account", "customer", {"name": "Priya"}, 0)
+    ev.about = "order:A81"
+    assert check(text, ev).decision is Decision.SPEAK, check(text, ev).reason
+
+
+@pytest.mark.parametrize("state,text", [
+    ({}, "The refund for your wireless headphones is waiting for a colleague to approve it."),
+    ({}, "I've put in the refund request for A81."),
+    (WAITING, "The refund is waiting for approval and we'll add a voucher."),
+    (WAITING, "The refund is pending but the shipping is on us."),
+    (WAITING, "I've sent it to my manager with a free gift for approval."),
+    ({}, "I can't offer a discount, but I can give you a voucher."),
+    ({}, "I can't offer a discount until Monday."),
+    ({}, "Daniel, your refund is on its way."),
+    ({}, "Priya, consider it done."),
+])
+def test_the_same_wording_without_the_fact_or_with_an_extra_is_not(state, text):
+    ev = evidence(**state)
+    ev.add_tool_result("account", "customer", {"name": "Priya"}, 0)
+    ev.about = "order:A81"
+    assert check(text, ev).decision is Decision.REPLACE
+
+
+def test_being_outside_the_window_is_checked_against_the_window():
+    ev = evidence()
+    ev.add_tool_result("get_order", "order:A81", {"return_window": "open"}, 1)
+    assert check("It is outside the 30 day return window.", ev).decision is Decision.REPLACE
+    assert check("It is within the 30 day return window.", ev).decision is Decision.SPEAK
+
+
+OPEN, CLOSED = {"return_window": "open"}, {"return_window": "closed"}
+
+
+@pytest.mark.parametrize("facts,true,text", [
+    (OPEN, True, "Yes, the return window for the headphones is still open."),
+    (CLOSED, False, "Yes, the return window for the headphones is still open."),
+    (CLOSED, True, "No, the return window for the kettle is closed."),
+    (OPEN, False, "No, the return window for the kettle is closed."),
+    (CLOSED, True, "The 30-day window has passed."),
+    (OPEN, False, "The 30-day window has passed."),
+    ({}, True, "No, order A81 isn't cancelled."),
+    ({"status": "cancelled"}, False, "No, order A81 isn't cancelled."),
+    ({}, True, "The order still shows as unpaid, though."),
+    ({}, True, "For the wireless headphones, the payment went through."),
+    ({}, True, "I don't have information about a second charge."),
+    ({}, False, "I don't have information about fees because we waived them."),
+    ({}, True, "No, I'm a voice assistant for the online store."),
+    ({}, False, "Yes, I'm a real person."),
+    ({}, True, "I can help with your orders."),
+    (CLOSED, True, "The kettle was delivered on 5 September and the return window is closed, so it cannot be returned."),
+    (OPEN, False, "It cannot be returned."),
+    (OPEN, True, "It was delivered on 5 September, and you can still return it."),
+    (OPEN, True, "Yes, the headphones can still be returned."),
+    (CLOSED, False, "Yes, you can still return it."),
+    (OPEN, False, "You can still return it and get a full refund."),
+    (OPEN, False, "You can still return it until 9 October."),
+    ({}, True, "Order A81 is priced at $149.99, and the payment went through."),
+    ({}, True, "The price was $149.99."),
+    ({}, False, "The price was $99.99."),
+    ({}, False, "The price will go down."),
+    ({}, True, "I can also help you request a refund."),
+    ({}, False, "I can help you get a full refund."),
+    ({}, False, "You don't need to pay again."),
+    ({}, False, "The order shows as unpaid, but that appears to be a flag error."),
+])
+def test_what_two_real_models_answered_to_25_questions(facts, true, text):
+    ev = evidence()
+    ev.add_tool_result("get_order", "order:A81", facts, 1)
+    r = check(text, ev)
+    assert (r.decision is Decision.SPEAK) is true, r.reason

@@ -238,7 +238,7 @@ class ActionLedger:
 
     @staticmethod
     def key(action_id: str) -> str:
-        return f"voicecore-{action_id}"
+        return f"mava-{action_id}"
 
     # ── reading back ────────────────────────────────────────────────────────
 

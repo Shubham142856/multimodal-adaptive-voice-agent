@@ -20,6 +20,7 @@ not, until ``TURN_ENDED`` makes the draft official.
 from __future__ import annotations
 
 import asyncio
+from contextlib import aclosing
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Awaitable, Callable, Iterator, Protocol
 
@@ -27,7 +28,7 @@ from . import protocol
 from .actions import Action, ActionLedger, Execute, PolicyRefusal, State
 from .clauses import ClauseChunker
 from .evidence import EvidenceSet, Fact
-from .gate import CommitmentGate, Decision
+from .gate import CommitmentGate, Decision, GateResult
 from .heard import HeardLedger
 from .providers import ProviderError
 from .speakable import speakable
@@ -36,6 +37,10 @@ from .turns import Frame, TurnEvent, TurnMachine
 
 OPENING = "Hi, this is Mava, an automated assistant for the store. How can I help?"
 TROUBLE = "I'm having trouble on my side. I can put you through to a person."
+MOMENT = "One moment."
+ROUNDING_MS = 30          # clips are counted in samples here and in clock time at the other end
+ASKED = "I've asked a colleague to approve the refund. I'll tell you as soon as there's an answer."
+BYTES_PER_MS = 48            # of the voice: 24 kHz, 16 bit, mono
 
 
 @dataclass(frozen=True)
@@ -61,6 +66,7 @@ class View:
 
     history: list[Message]
     facts: list[Fact]
+    failures: list[Fact] = field(default_factory=list)      # lookups of this turn that found nothing
 
 
 @dataclass(frozen=True)
@@ -81,7 +87,7 @@ class TurnModel(Protocol):
 
 
 class Voice(Protocol):
-    async def synthesize(self, text: str) -> int: ...        # returns the duration in ms; audio goes to the client
+    def stream(self, text: str) -> AsyncIterator[bytes]: ...         # 16 bit mono at 24 kHz, in pieces of any size
 
 
 Brain = Callable[[View], "AsyncIterator[Say | Call] | Iterator[Say | Call]"]
@@ -92,13 +98,19 @@ class _Turn:
     id: str
     speech_ms: int = 0
     audio: bytes = b""
+    began: float = 0
+    text: str | None = None                   # what the caller said, once known
+    line: str | None = None                   # a fixed line the agent says unasked
+    started: bool = False                     # the caller has been sent sound
     committed: asyncio.Event = field(default_factory=asyncio.Event)
+    worth_drafting: asyncio.Event = field(default_factory=asyncio.Event)
     later: list[Callable[[], None]] = field(default_factory=list)     # what to publish once committed
     task: asyncio.Task[None] | None = None
     planned: dict[str, str] = field(default_factory=dict)             # clause id -> text cleared for speech
     queue: asyncio.Queue[tuple[str, str] | None] = field(default_factory=asyncio.Queue)
     sent_ms: int = 0
     written: bool = False
+    corrected: bool = False                   # the model already had its second chance
     trace: TurnTrace = field(init=False)
 
     def __post_init__(self) -> None:
@@ -111,13 +123,23 @@ class Session:
     def __init__(self, *, customer_id: str, machine: TurnMachine, transcriber: Transcriber, turn_model: TurnModel,
                  brain: Brain, tools: dict[str, Tool], actions: dict[str, tuple[str, Execute]], voice: Voice,
                  gate: CommitmentGate, ledger: ActionLedger, send: Callable[[dict[str, Any]], None],
-                 speculate: bool = True) -> None:
+                 send_audio: Callable[[str, bytes], None] = lambda clause_id, pcm: None, speculate: bool = True,
+                 draft_from: float = 0.0, partial_every_ms: int | None = None,
+                 anticipate: Callable[[str], "list[Call]"] = lambda text: [], bridge_after_ms: int | None = None,
+                 notices: dict[str, tuple[Callable[[], None], str]] | None = None) -> None:
+        """draft_from: how finished a pause must sound (0 to 1) before a model call is spent on a draft.
+        partial_every_ms: show the caller their words while they speak; costs one transcription each time.
+        anticipate: lookups that the caller's words already call for. Done before the model is asked, they save a round trip.
+        bridge_after_ms: say "One moment." when nothing was ready this long after the caller finished.
+        notices: harmless things the model may trigger, each with the line that is then true (call a colleague)."""
         self.customer_id = customer_id
         self.history: list[Message] = []
         self.evidence = EvidenceSet()
         self._machine, self._stt, self._turn_model, self._brain = machine, transcriber, turn_model, brain
         self._tools, self._actions, self._voice = tools, actions, voice
         self._gate, self._ledger, self._send, self._speculate = gate, ledger, send, speculate
+        self._send_audio, self._draft_from, self._partial_every = send_audio, draft_from, partial_every_ms
+        self._anticipate, self._bridge_after, self._notices = anticipate, bridge_after_ms, notices or {}
         self._heard = HeardLedger()
         self._loop = asyncio.get_running_loop()
         self._t0 = self._loop.time()
@@ -126,6 +148,8 @@ class Session:
         self._live: _Turn | None = None           # official, the agent has the floor
         self._pause_task: asyncio.Task[None] | None = None
         self._overlap_task: asyncio.Task[None] | None = None
+        self._partial_task: asyncio.Task[None] | None = None
+        self._carry = b""                         # said, but the caller went on before it was transcribed
         self._news: list[str] = []                # results that arrived while somebody was talking
 
     def now(self) -> float:
@@ -141,13 +165,40 @@ class Session:
         self._emit("session.started", customer_id=self.customer_id)
         self._say_alone(OPENING)
 
+    def announce(self, text: str) -> None:
+        """Say a fixed line as soon as nobody is talking."""
+        self._news.append(text)
+        self._say_news()
+
+    def on_text(self, text: str) -> None:
+        """Typed instead of spoken. The turn is over by definition."""
+        self._clear_floor()
+        self._drop_draft()
+        t = self._live = self._new_turn()
+        t.text = text
+        self._commit(t, silence_ms=0)
+        t.task = asyncio.ensure_future(self._reply(t))
+
+    @property
+    def saying_alone(self) -> bool:
+        return self._live is not None and self._live.line is not None
+
+    def end(self, reason: str) -> None:
+        self._emit("session.ended", reason=reason)
+        self.close()
+
+    def close(self) -> None:
+        for task in (self._pause_task, self._overlap_task, self._partial_task,
+                     self._draft and self._draft.task, self._live and self._live.task):
+            _stop(task)
+
     def on_frame(self, f: Frame) -> None:
         for e in self._machine.push(f):
             getattr(self, f"_on_{e.kind.value}")(e)
 
     def on_playback(self, turn_id: str, played_ms: int) -> None:
         t = self._live
-        if t is None or t.id != turn_id or not t.sent_ms:
+        if t is None or t.id != turn_id or not t.started:
             return                                 # a late report about a cancelled reply
         if played_ms > 0 and "playback_started" not in t.trace.marks:
             t.trace.mark("playback_started", self.now())
@@ -183,17 +234,21 @@ class Session:
     # ── decisions of the turn machine ───────────────────────────────────────
 
     def _on_speech_started(self, e: TurnEvent) -> None:
+        self._clear_floor()
         self._emit("caller.speaking")
+        self._show_words()
 
     def _on_paused(self, e: TurnEvent) -> None:
         self._emit("caller.paused")
+        _stop(self._partial_task)                  # the draft transcribes the same words anyway
         self._draft = self._new_turn(e)
-        self._pause_task = asyncio.ensure_future(self._judge_pause(e.audio))
+        self._pause_task = asyncio.ensure_future(self._judge_pause(self._draft, e.audio))
         if self._speculate:
             self._draft.task = asyncio.ensure_future(self._reply(self._draft))
 
     def _on_resumed(self, e: TurnEvent) -> None:
         self._emit("caller.resumed")
+        self._show_words()
         self._drop_draft()
 
     def _on_turn_ended(self, e: TurnEvent) -> None:
@@ -202,14 +257,22 @@ class Session:
             self._drop_draft()
             t = self._new_turn(e)
         _stop(self._pause_task)
+        _stop(self._partial_task)
+        self._clear_floor()
+        self._carry = b""
         self._draft, self._live = None, t
-        t.trace.mark("speech_end", self.now() - e.silence_ms)
+        self._commit(t, e.silence_ms)
+        if t.task is None:
+            t.task = asyncio.ensure_future(self._reply(t))
+
+    def _commit(self, t: _Turn, silence_ms: int) -> None:
+        t.trace.mark("speech_end", self.now() - silence_ms)
         t.trace.mark("turn_ended", self.now())
+        self._emit("turn.ended", turn_id=t.id, silence_ms=silence_ms)
         for publish in t.later:
             publish()
         t.committed.set()
-        if t.task is None:
-            t.task = asyncio.ensure_future(self._reply(t))
+        t.worth_drafting.set()
 
     def _on_hold_playback(self, e: TurnEvent) -> None:
         self._emit("agent.hold")
@@ -221,38 +284,76 @@ class Session:
 
     def _on_interrupted(self, e: TurnEvent) -> None:
         _stop(self._overlap_task)
+        self._clear_floor()
+        self._show_words()
+
+    def _clear_floor(self) -> None:
+        """The caller goes first. Whatever the agent was saying or preparing stops here."""
         t, self._live = self._live, None
         if t is None:
             return
         _stop(t.task)
-        heard = self._heard.heard_text(t.id) if t.sent_ms else ""
-        missed = [x for cid, x in t.planned.items() if not (t.sent_ms and self._heard.was_heard(t.id, cid))]
+        if not t.started:
+            self._withdraw(t)
+            return
+        self._machine.agent_stopped()
+        heard = self._heard.heard_text(t.id)
+        missed = [x for cid, x in t.planned.items() if not self._heard.was_heard(t.id, cid)]
         if heard:
             self.history.append(Message("agent", heard))
         if missed:
             self.history.append(Message("note", "The caller did not hear all of: " + " ".join(missed)))
         self._emit("agent.cancel", turn_id=t.id, heard=heard)
 
-    async def _judge_pause(self, audio: bytes) -> None:
-        self._machine.set_completion(await self._turn_model.completion(audio))
+    def _withdraw(self, t: _Turn) -> None:
+        """Nothing of this reply was audible yet, so the caller's next words belong to the same turn."""
+        if t.line is not None:
+            self._news.insert(0, t.line)
+            return
+        if t.text is None:
+            self._carry = t.audio                  # not even transcribed: transcribe it with what follows
+        self._emit("agent.cancel", turn_id=t.id, heard="")
+
+    async def _judge_pause(self, t: _Turn, audio: bytes) -> None:
+        score = await self._turn_model.completion(audio)
+        self._machine.set_completion(score)
+        if score is not None and score >= self._draft_from:
+            t.worth_drafting.set()
+
+    def _show_words(self) -> None:
+        _stop(self._partial_task)
+        if self._partial_every is not None:
+            self._partial_task = asyncio.ensure_future(self._partials(self._partial_every))
+
+    async def _partials(self, every_ms: int) -> None:
+        shown, took = "", 0.0
+        while True:
+            await asyncio.sleep(max(every_ms, 2 * took) / 1000)      # never more than a third of the machine
+            began = self.now()
+            if (text := await self._stt.transcribe(self._carry + self._machine.current_audio())) and text != shown:
+                shown = text
+                self._emit("caller.partial", text=text)
+            took = self.now() - began
 
     async def _listen_to_overlap(self) -> None:
         """Short partial transcripts decide between "mm-hmm" and "stop"."""
         while True:
             if text := await self._stt.transcribe(self._machine.current_audio()):
                 self._machine.set_overlap_text(text)
+            if self._partial_every is None:        # paid and limited per request
+                return
             await asyncio.sleep(0.06)
+
+    @property
+    def overlapping(self) -> bool:
+        """Is somebody talking while the agent speaks, and not yet sorted into "mm-hmm" or "stop"?"""
+        return self._overlap_task is not None and not self._overlap_task.done()
 
     # ── one reply ───────────────────────────────────────────────────────────
 
     async def _reply(self, t: _Turn) -> None:
         try:
-            text = await self._stt.transcribe(t.audio)
-            t.trace.mark("stt_final", self.now())
-            view = [*self.history, Message("caller", text)]
-            self._publish(t, lambda: self.history.append(Message("caller", text)))
-            self._tell(t, "caller.final", turn_id=t.id, text=text)
-            await self._with_voice(t, self._write(t, view))
+            await self._answer(t)
         except Exception as e:                     # silence on the line is the one thing we never want
             await t.committed.wait()
             self._emit("degraded", turn_id=t.id, reason=str(e) or repr(e))
@@ -260,6 +361,44 @@ class Session:
         t.written = True
         await t.committed.wait()
         self._finish_if_heard(t)
+
+    async def _answer(self, t: _Turn) -> None:
+        text = t.text if t.text is not None else (await self._stt.transcribe(t.audio)).strip()
+        t.trace.mark("stt_final", self.now())
+        if text:
+            def record() -> None:
+                t.text = text
+                self.history.append(Message("caller", text))
+                self.evidence.mention(text)
+            self._publish(t, record)
+            self._tell(t, "caller.final", turn_id=t.id, text=text)
+        elif not self._owes_answer():
+            return                                 # a cough or a door: nobody asked anything
+        for call in self._anticipate(text):
+            if not self._known(call):
+                await self._call(t, call)
+        await t.worth_drafting.wait()
+        history = self.history if t.committed.is_set() or not text else [*self.history, Message("caller", text)]
+        bridge = asyncio.ensure_future(self._bridge(t))
+        try:
+            await self._with_voice(t, self._write(t, list(history)))
+        finally:
+            _stop(bridge)
+
+    async def _bridge(self, t: _Turn) -> None:
+        if self._bridge_after is None:
+            return
+        await t.committed.wait()
+        await asyncio.sleep(self._bridge_after / 1000)
+        if not t.planned:
+            await self._speak(t, MOMENT, fixed=True)
+
+    def _known(self, c: Call) -> bool:
+        subject = self._tools[c.tool].subject(c.args)
+        return any(f.source == c.tool and f.subject == subject and f.fresh(int(self.now())) for f in self.evidence.trusted())
+
+    def _owes_answer(self) -> bool:
+        return next((m.role == "caller" for m in reversed(self.history) if m.role != "note"), False)
 
     async def _say_fixed(self, t: _Turn, text: str) -> None:
         try:
@@ -287,62 +426,112 @@ class Session:
     async def _voice_clauses(self, t: _Turn) -> None:
         while (item := await t.queue.get()) is not None:
             clause_id, text = item
-            duration = await self._voice.synthesize(speakable(text))
-            t.trace.mark("tts_first_audio", self.now())
-            await t.committed.wait()                                 # private until here
-            if t.sent_ms == 0:
-                self._machine.agent_started(asking=text.rstrip().endswith("?"))
-            self._heard.sent(t.id, clause_id, text, duration)
-            t.sent_ms += duration
-            self._emit("agent.audio", turn_id=t.id, clause_id=clause_id, text=text, duration_ms=duration)
+            ms = 0.0
+            try:
+                async for pcm in self._voice.stream(speakable(text)):
+                    t.trace.mark("tts_first_audio", self.now())
+                    await t.committed.wait()                         # private until here
+                    if not ms:
+                        self._first_sound(t, clause_id, text, round(max(len(text) * 60, len(pcm) / BYTES_PER_MS)))
+                    self._send_audio(clause_id, pcm)
+                    ms += len(pcm) / BYTES_PER_MS
+                if not ms:
+                    raise ProviderError("bad_response", "voice", "no sound")
+            finally:
+                if ms:
+                    self._heard.resize(t.id, clause_id, round(ms))
+                    t.sent_ms += round(ms)
+            self._emit("agent.audio_end", turn_id=t.id, clause_id=clause_id, duration_ms=round(ms))
+
+    def _first_sound(self, t: _Turn, clause_id: str, text: str, estimate_ms: int) -> None:
+        if not t.started:
+            t.started = True
+            self._machine.agent_started(asking=text.rstrip().endswith("?"))
+        self._heard.sent(t.id, clause_id, text, estimate_ms)
+        self._emit("agent.audio", turn_id=t.id, clause_id=clause_id, text=text, duration_ms=estimate_ms)
 
     async def _write(self, t: _Turn, history: list[Message]) -> None:
         for _ in range(self.MAX_ROUNDS):
-            chunker, called = ClauseChunker(), False
-            facts = [f for f in self.evidence.trusted() if f.fresh(int(self.now()))]
-            async for part in _each(self._brain(View(list(history), facts))):
-                t.trace.mark("llm_first_token", self.now())
-                called = called or isinstance(part, Call)
-                for clause in chunker.flush() if isinstance(part, Call) else chunker.push(part.text):
-                    if not await self._speak(t, clause):
-                        return                     # the rest of this draft builds on something unproven
-                    history.append(Message("agent", clause))
-                if isinstance(part, Call):
-                    await self._call(t, part)
-            for clause in chunker.flush():
-                if not await self._speak(t, clause):
-                    return
-            if not called:
+            if await self._round(t, history):
                 return
         raise ProviderError("bad_response", "model", f"still calling tools after {self.MAX_ROUNDS} rounds")
 
-    async def _speak(self, t: _Turn, clause: str, fixed: bool = False) -> bool:
-        """Check a clause and queue it for the voice. Returns False when it had to be replaced."""
-        ids = {"turn_id": t.id, "clause_id": f"{t.id}.{len(t.planned) + 1}"}
+    async def _round(self, t: _Turn, history: list[Message]) -> bool:
+        """One request to the model. True when the reply is complete."""
+        chunker, called = ClauseChunker(), False
+        facts = [f for f in self.evidence.trusted() if f.fresh(int(self.now()))]
+        failures = [f for f in self.evidence.all() if f.field == "lookup_failed" and f.at_ms >= int(t.began)]
+
+        async def say(clauses: list[str]) -> bool:
+            for clause in clauses:
+                again = not t.corrected
+                if not (said := await self._speak(t, clause, retry=again)):
+                    if again:                      # tell the model what was wrong with it, once
+                        t.corrected = True
+                        history.append(Message("note", _NOT_SAID.format(clause)))
+                    return False                   # the rest of this draft builds on something unproven
+                history.append(Message("agent", said))
+            return True
+
+        async with aclosing(_each(self._brain(View(list(history), facts, failures)))) as parts:
+            async for part in parts:
+                t.trace.mark("llm_first_token", self.now())
+                called = called or isinstance(part, Call)
+                corrected = t.corrected
+                if not await say(chunker.flush() if isinstance(part, Call) else chunker.push(part.text)):
+                    return corrected
+                if isinstance(part, Call) and await self._call(t, part):
+                    return True
+        corrected = t.corrected
+        return not called if await say(chunker.flush()) else corrected
+
+    async def _speak(self, t: _Turn, clause: str, fixed: bool = False, retry: bool = False) -> str:
+        """Check a clause and queue it for the voice. Returns what will be said of it.
+
+        Empty means that none of it holds. Then the model tries again, or the record speaks instead."""
+        ids = {"turn_id": t.id, "clause_id": f"{t.id}.{len(t.planned) + 1 + t.corrected}"}
         t.trace.mark("clause_ready", self.now())
         self._tell(t, "clause.held", **ids, text=clause)
-        text, ok = clause, True
+        text = said = clause
         if fixed:
             self._tell(t, "clause.cleared", **ids, text=text, claims=[])
         else:
-            r = await self._gate.check(clause, self.evidence, int(self.now()))
-            if ok := r.decision is Decision.SPEAK:
-                self._tell(t, "clause.cleared", **ids, text=text, claims=[
-                    {"kind": c.kind, "start": c.start, "end": c.end, "fact": c.fact_id} for c in r.claims])
+            now = int(self.now())
+            r = await self._gate.check(clause, self.evidence, now)
+            if r.decision is Decision.SPEAK:
+                self._tell(t, "clause.cleared", **ids, text=text, claims=_claims(r))
+            elif part := await self._gate.proven_part(clause, self.evidence, now):
+                proven, rest = part
+                text = said = proven.text
+                self._tell(t, "clause.replaced", **ids, draft=rest, text=text, reason=r.reason, claims=_claims(proven))
+                self._not_said(t, rest)
+            elif retry:
+                self._tell(t, "clause.dropped", **ids, draft=clause, reason=r.reason)
+                return ""
             else:
-                text = r.replacement
-                self._tell(t, "clause.replaced", **ids, draft=clause, text=text, reason=r.reason)
-                self._publish(t, lambda: self.history.append(Message("note", f"Not said, unproven: {clause}")))
+                text, said = r.replacement, ""
+                self._tell(t, "clause.replaced", **ids, draft=clause, text=text, reason=r.reason, claims=[])
+                self._not_said(t, clause)
+            self.evidence.mention(said)
         t.trace.mark("gate_passed", self.now())
         t.planned[ids["clause_id"]] = text
         t.queue.put_nowait((ids["clause_id"], text))
-        return ok
+        return said
+
+    def _not_said(self, t: _Turn, text: str) -> None:
+        self._publish(t, lambda: self.history.append(Message("note", f"Not said, unproven: {text}")))
 
     # ── tools and actions ───────────────────────────────────────────────────
 
-    async def _call(self, t: _Turn, c: Call) -> None:
-        if c.tool in self._actions:
+    async def _call(self, t: _Turn, c: Call) -> bool:
+        """True when this also answered the caller: a requested action is announced from the record."""
+        if c.tool in self._actions or c.tool in self._notices:
             await t.committed.wait()                                 # a draft never asks for an action
+        if c.tool in self._notices:
+            do, line = self._notices[c.tool]
+            do()
+            await self._speak(t, line, fixed=True)
+            return True
         self._calls += 1
         ids = {"turn_id": t.id, "call_id": f"call{self._calls}", "tool": c.tool}
         self._emit("tool.started", **ids, args=c.args)
@@ -351,6 +540,8 @@ class Session:
             {"id": f.id, "subject": f.subject, "field": f.field, "value": f.value, "trusted": f.trusted} for f in facts])
         if asked:
             self._emit("approval.requested", action_id=asked.id, action=asked.kind, args=asked.args)
+            await self._speak(t, ASKED, fixed=True)
+        return asked is not None
 
     async def _look_up(self, c: Call) -> tuple[list[Fact], bool, None]:
         now, tool = int(self.now()), self._tools.get(c.tool)
@@ -383,9 +574,10 @@ class Session:
     # ── finishing, and speaking without being asked ─────────────────────────
 
     def _finish_if_heard(self, t: _Turn) -> None:
-        if not t.written or (t.sent_ms and self._heard.played_ms(t.id) < t.sent_ms) or self._live is not t:
+        if not t.written or (t.sent_ms and self._heard.played_ms(t.id) < t.sent_ms - ROUNDING_MS) or self._live is not t:
             return
         if t.sent_ms:
+            self._heard.ack(t.id, t.sent_ms)
             self.history.append(Message("agent", self._heard.heard_text(t.id)))
         self._live = None
         _stop(self._overlap_task)
@@ -398,9 +590,9 @@ class Session:
             self._say_alone(self._news.pop(0))
 
     def _say_alone(self, text: str) -> None:
-        t = self._new_turn()
+        t = self._live = self._new_turn()
+        t.line = text
         t.committed.set()
-        self._live = t
 
         async def go() -> None:
             await self._say_fixed(t, text)
@@ -412,7 +604,10 @@ class Session:
 
     def _new_turn(self, e: TurnEvent | None = None) -> _Turn:
         self._turns += 1
-        return _Turn(f"t{self._turns}", e.speech_ms if e else 0, e.audio if e else b"")
+        t = _Turn(f"t{self._turns}", e.speech_ms if e else 0, self._carry + e.audio if e else b"", began=self.now())
+        if self._draft_from <= 0:
+            t.worth_drafting.set()
+        return t
 
     def _drop_draft(self) -> None:
         _stop(self._pause_task)
@@ -429,6 +624,14 @@ class Session:
 
     def _tell(self, t: _Turn, kind: str, **fields: Any) -> None:
         self._publish(t, lambda: self._emit(kind, **fields))
+
+
+_NOT_SAID = ('You wrote "{}". It was not said, because no tool result shows it. If something has to be done first, call the '
+             "tool now. Otherwise answer in other words, using only what the tool results say.")
+
+
+def _claims(r: GateResult) -> list[dict[str, Any]]:
+    return [{"kind": c.kind, "start": c.start, "end": c.end, "fact": c.fact_id} for c in r.claims]
 
 
 def _stop(task: asyncio.Task[None] | None) -> None:

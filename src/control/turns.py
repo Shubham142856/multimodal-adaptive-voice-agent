@@ -69,16 +69,29 @@ class TurnConfig:
 
 _ACKS = {
     "mm", "mmhmm", "mhm", "hmm", "hm", "uhhuh", "aha", "ah", "oh", "right", "sure",
-    "haan", "ji", "accha", "achha", "theek", "hai",
+    "haan", "ji", "accha", "achha", "theek", "hai", "great", "fine", "cool", "nice", "perfect", "thanks", "gotit", "isee", "thankyou",
+    "makessense",
 }
+_PHRASES = ("uh huh", "mm hmm", "got it", "i see", "thank you", "makes sense")
+_WANTS_THE_FLOOR = {"stop", "wait", "no", "nope", "hello", "hey", "actually", "sorry", "but", "excuse", "pause", "hold", "ruko", "nahi", "suno"}
 _ACK_OR_ANSWER = {"yeah", "yes", "yep", "ok", "okay", "haan", "ji", "sure", "right", "theek", "hai"}
 
 
 def is_backchannel(text: str, asking: bool = False) -> bool:
     """True for "mm-hmm" and friends. After a question, "yes" is an answer, not a nod."""
-    words = re.sub(r"[^\w\s]", "", text.lower().replace("uh huh", "uhhuh").replace("mm hmm", "mmhmm")).split()
+    text = re.sub(r"[^\w\s]", "", text.lower().replace("-", " ").replace("mm hm ", "mm hmm "))
+    for p in _PHRASES:
+        text = re.sub(rf"\b{p}\b", p.replace(" ", ""), text)
+    words = text.split()
     allowed = (_ACKS - _ACK_OR_ANSWER) if asking else (_ACKS | _ACK_OR_ANSWER)
     return bool(words) and all(w in allowed for w in words)
+
+
+def takes_the_floor(text: str, asking: bool = False) -> bool:
+    """Is this clearly meant to stop the agent? One unknown word is not: recognisers mishear short sounds.
+    Two words are, and so is a single one that asks for the floor or answers a question."""
+    words = re.sub(r"[^\w\s]", "", text.lower()).split()
+    return bool(words) and not is_backchannel(text, asking) and (asking or len(words) > 1 or words[0] in _WANTS_THE_FLOOR)
 
 
 class _State(Enum):
@@ -160,7 +173,7 @@ class TurnMachine:
     def _overlap(self, f: Frame, speech: bool) -> list[TurnEvent]:
         c, text = self.cfg, self._overlap_text
         nod = is_backchannel(text, self._asking)
-        if (text and not nod) or self._speech >= c.interrupt_ms * (2 if nod else 1):
+        if takes_the_floor(text, self._asking) or self._speech >= c.interrupt_ms * (2 if nod else 1):
             self._state = _State.SPEAKING
             self._agent = self._asking = False
             return [TurnEvent(Kind.INTERRUPTED, f.t_ms, speech_ms=self._speech)]
