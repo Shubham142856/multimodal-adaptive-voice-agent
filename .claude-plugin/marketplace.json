@@ -1,0 +1,12 @@
+{
+  "name": "mava",
+  "description": "Skills that come with the MAVA voice agent project.",
+  "owner": { "name": "MAVA project" },
+  "plugins": [
+    {
+      "name": "voice-agent-engineering",
+      "source": "./plugins/voice-agent-engineering",
+      "description": "Designing, building, debugging and judging voice agents that talk to real customers and can change real data."
+    }
+  ]
+}

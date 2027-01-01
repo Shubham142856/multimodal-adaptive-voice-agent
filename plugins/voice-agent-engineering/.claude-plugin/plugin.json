@@ -1,0 +1,9 @@
+{
+  "name": "voice-agent-engineering",
+  "version": "0.1.0",
+  "description": "Designing, building, debugging and judging voice agents that talk to real customers and can change real data.",
+  "author": { "name": "MAVA project" },
+  "repository": "https://github.com/Shubham142856/multimodal-adaptive-voice-agent",
+  "license": "MIT",
+  "keywords": ["voice-agent", "turn-taking", "barge-in", "tts", "asr", "latency", "llm-safety", "customer-support"]
+}
