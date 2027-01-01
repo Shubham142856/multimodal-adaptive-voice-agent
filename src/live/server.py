@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, Request, WebSocket
+from fastapi import Body, Depends, FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -27,7 +27,9 @@ from starlette.websockets import WebSocketDisconnect
 
 from src.control import protocol
 
+from .assistants import VOICES, Assistants, checked
 from .call import Desk, LiveCall, busy
+from .record import Shelf
 from .shop import CUSTOMERS, Shop
 
 WEB = Path(__file__).parent / "web"
@@ -47,6 +49,7 @@ class Options:
     data: Path = Path("data/live")
     lines: int = 4
     quiet_s: float = 12
+    keep: int = 12                       # finished calls to keep in memory; 0 keeps none
 
     def check(self) -> None:
         if self.host not in HERE and len(self.staff_key) < 12:
@@ -55,13 +58,13 @@ class Options:
 
 
 def create_app(parts: Any, options: Options = Options()) -> FastAPI:
-    shop = Shop()
+    shop, team = Shop(), Assistants(options.data / "assistants.json")
 
     @asynccontextmanager
     async def life(app: FastAPI):
         options.data.mkdir(parents=True, exist_ok=True)
         ledger = shop.ledger(str(options.data / "ledger.sqlite3"))
-        app.state.desk = Desk(shop, ledger)
+        app.state.desk = Desk(shop, ledger, Shelf(options.keep))
         if hasattr(parts, "warm_up"):
             await parts.warm_up()
         yield
@@ -77,7 +80,7 @@ def create_app(parts: Any, options: Options = Options()) -> FastAPI:
                           "Referrer-Policy": "no-referrer", "Cache-Control": "no-cache"})
         return r
 
-    def same_site(ws: WebSocket) -> bool:
+    def same_site(ws: WebSocket | Request) -> bool:
         return urlsplit(ws.headers.get("origin", "")).netloc == ws.headers.get("host")
 
     def is_staff(given: str | None) -> bool:
@@ -85,17 +88,82 @@ def create_app(parts: Any, options: Options = Options()) -> FastAPI:
 
     @app.get("/api/setup")
     async def setup() -> dict[str, Any]:
-        return {"name": CUSTOMERS[options.customer_id], "orders": shop.orders_of(options.customer_id), **parts.setup()}
+        return {"name": CUSTOMERS[options.customer_id], "agent": team.get("mava")["name"], "orders": shop.orders_of(options.customer_id), **parts.setup()}
 
     @app.get("/staff")
     async def staff(request: Request, key: str | None = None) -> Response:
         if key is not None and options.staff_key and is_staff(key):
-            r = RedirectResponse("/staff", 303)
+            r = RedirectResponse("/studio/", 303)
             r.set_cookie(COOKIE, key, httponly=True, samesite="strict", secure=request.url.scheme == "https")
             return r
         if not is_staff(request.cookies.get(COOKIE)):
             return PlainTextResponse("Open this page with the staff link that the server printed when it started.", 403)
-        return FileResponse(WEB / "staff.html")
+        return RedirectResponse("/studio/", 303)
+
+    # ── the studio: for colleagues, like the staff page ─────────────────────
+
+    def colleague(request: Request) -> None:
+        if not is_staff(request.cookies.get(COOKIE)):
+            raise HTTPException(403, "Open the staff link that the server printed when it started. Then come back here.")
+        if request.method != "GET" and not same_site(request):
+            raise HTTPException(403, "This can only be done from the studio page.")
+
+    only = [Depends(colleague)]
+
+    def usable(make: Any) -> Any:
+        try:
+            return make()
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        except KeyError:
+            raise HTTPException(404, "This assistant is no longer there.")
+
+    @app.get("/studio")
+    async def to_studio() -> Response:
+        return RedirectResponse("/studio/")                # its files are named relative to the folder
+
+    @app.get("/studio/", dependencies=only)
+    async def studio() -> Response:
+        return FileResponse(WEB / "studio" / "index.html")
+
+    @app.get("/api/studio", dependencies=only)
+    async def workspace() -> dict[str, Any]:
+        return {"assistants": team.all(), "voices": [{"id": i, "name": n, "speaks": s, "v": v} for i, n, s, _, v in VOICES],
+                "customer": CUSTOMERS[options.customer_id], "orders": shop.orders_of(options.customer_id), **parts.setup()}
+
+    @app.post("/api/assistants", dependencies=only)
+    async def add(raw: dict[str, Any] = Body()) -> dict[str, Any]:
+        return usable(lambda: team.add(raw))
+
+    @app.put("/api/assistants/{id}", dependencies=only)
+    async def change(id: str, raw: dict[str, Any] = Body()) -> dict[str, Any]:
+        return usable(lambda: team.change(id, raw))
+
+    @app.delete("/api/assistants/{id}", dependencies=only)
+    async def remove(id: str) -> dict[str, Any]:
+        usable(lambda: team.remove(id))
+        return {"removed": id}
+
+    @app.get("/api/calls", dependencies=only)
+    async def calls() -> dict[str, Any]:
+        shelf = app.state.desk.shelf
+        return {"calls": shelf.list(), "keeps": shelf.most}
+
+    @app.get("/api/calls/{id}", dependencies=only)
+    async def recording(id: str) -> dict[str, Any]:
+        if (found := app.state.desk.shelf.get(id)) is None:
+            raise HTTPException(404, "This recording is no longer there.")
+        return found
+
+    @app.post("/api/hear", dependencies=only)
+    async def hear(raw: dict[str, Any] = Body()) -> Response:
+        """The greeting in a voice that may not be saved yet, as 24 kHz samples."""
+        a = usable(lambda: checked(raw, team.get(raw.get("id")) or team.get("mava")))
+        try:
+            pcm = b"".join([p async for p in parts.voice(parts.speaks_for(a), a).stream(a["greet"])])
+        except Exception as e:
+            raise HTTPException(502, "The voice did not answer. Try again.") from e
+        return Response(pcm, media_type="application/octet-stream")
 
     @app.websocket("/ws/call")
     async def call(ws: WebSocket) -> None:
@@ -113,9 +181,11 @@ def create_app(parts: Any, options: Options = Options()) -> FastAPI:
                 await ws.close()
             else:
                 known, default = parts.setup(), parts.setup()["defaults"]
-                choice = {k: first.get(k) if any(o["id"] == first.get(k) and o["ready"] for o in known[k]) else default[k]
+                chosen = team.get(first.get("assistant"))
+                wish = {**chosen, "speaks": parts.speaks_for(chosen)} if chosen else first
+                choice = {k: wish.get(k) if any(o["id"] == wish.get(k) and o["ready"] for o in known[k]) else default[k]
                           for k in ("hears", "thinks", "speaks")}
-                await LiveCall(ws, desk, parts, choice, options.customer_id, options.quiet_s).run()
+                await LiveCall(ws, desk, parts, choice, options.customer_id, options.quiet_s, assistant=chosen or team.get("mava")).run()
                 await ws.close()
         except (WebSocketDisconnect, RuntimeError, KeyError):
             pass                           # the caller is gone; LiveCall has cleaned up
@@ -142,6 +212,18 @@ def create_app(parts: Any, options: Options = Options()) -> FastAPI:
             pass
         finally:
             job.cancel()
+
+    @app.websocket("/ws/watch/{id}")
+    async def listen(ws: WebSocket, id: str) -> None:
+        call = app.state.desk.calls.get(id)
+        if not same_site(ws) or not is_staff(ws.cookies.get(COOKIE)) or call is None:
+            await ws.close(1008)
+            return
+        await ws.accept()
+        try:
+            await call.watch(ws)
+        except (WebSocketDisconnect, RuntimeError):
+            pass
 
     app.mount("/", StaticFiles(directory=WEB, html=True))
     return app

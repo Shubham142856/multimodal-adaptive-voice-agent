@@ -18,8 +18,9 @@ import httpx
 from src.control.providers import FallbackChain
 
 from . import fetch
+from .assistants import MAVA, VOICE
 from .brain import MINDS, mind
-from .call import GOODBYE, PERSON, STILL_THERE
+from .call import BACK, GOODBYE, OFFER, PERSON, STILL_THERE
 from .ears import GroqWhisper, Listeners, NoOpinion, SpeechDetector, TurnEnd, parakeet, whisper
 from .voices import HostedVoice, KokoroVoice, StoredLines, Voices
 
@@ -133,18 +134,31 @@ class Parts:
     def partial_every_ms(self, choice: str) -> int | None:
         return 450 if choice == "parakeet" else None      # hosted recognisers are paid and limited per request
 
-    def chain(self, choice: str, rules: str) -> FallbackChain:
+    def chain(self, choice: str, rules: str, tools: list[dict[str, Any]] | None = None) -> FallbackChain:
         # the model on this computer may take minutes to load, so it keeps its own, more patient client
-        return mind(choice, self._keys, rules, self._ollama, None if choice == "ollama" else self.web())
+        return mind(choice, self._keys, rules, self._ollama, None if choice == "ollama" else self.web(), tools)
 
-    def mind(self, choice: str, rules: str) -> Any:
-        return self.chain(choice, rules).stream
+    def mind(self, choice: str, rules: str, tools: list[dict[str, Any]] | None = None) -> Any:
+        return self.chain(choice, rules, tools).stream
 
-    def voice(self, choice: str) -> StoredLines:
+    def speaks_for(self, a: dict[str, Any]) -> str:
+        """What can speak with this assistant's voice. Kokoro runs hosted or here; here only if it was asked for or has to be."""
+        if a["base"] == "abby" and self._keys.get("openrouter"):
+            return "router-inworld"
+        here = fetch.have("kokoro", self._models)
+        return "kokoro" if here and (a["here"] or not self._keys.get("openrouter")) else "router-kokoro"
+
+    def voice(self, choice: str, assistant: dict[str, Any] | None = None) -> StoredLines:
         from src.control.gate import STATE_LINES
-        from src.control.session import ASKED, MOMENT, OPENING, TROUBLE
-        return StoredLines(Voices(self.line_up("speaks", choice)), self._data / "lines", choice,
-                           [OPENING, TROUBLE, MOMENT, ASKED, *STATE_LINES.values(), STILL_THERE, GOODBYE, PERSON])
+        from src.control.session import ASKED, MOMENT, THROUGH, TROUBLE
+        a, line_up, name = assistant or MAVA, self.line_up("speaks", choice), choice
+        own = VOICE[a["base"]] if choice == self.speaks_for(a) or choice.endswith("kokoro") and a["base"] != "abby" else None
+        if own:                    # the page may choose another service; then that service's usual voice speaks
+            c = a["c"]
+            line_up[0] = line_up[0].like(own, c["pace"], c["pitch"])
+            name = f"{choice}|{own}|{c['pace']}|{c['pitch']}"
+        return StoredLines(Voices(line_up), self._data / "lines", name,
+                           [a["greet"], BACK.format(a["name"]), THROUGH, TROUBLE, MOMENT, ASKED, *STATE_LINES.values(), STILL_THERE, GOODBYE, PERSON, OFFER])
 
     async def prepare(self, choice: dict[str, str]) -> None:
         """Load in a thread, so that other calls keep running."""

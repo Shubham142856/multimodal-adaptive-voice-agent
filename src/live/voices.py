@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import hashlib
 import re
 from concurrent.futures import ThreadPoolExecutor
@@ -28,7 +29,56 @@ def breaths(text: str, first: int = 24, rest: int = 12) -> list[str]:
     return [*out, text[start:]]
 
 
-class KokoroVoice:
+_ONES = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen "
+         "eighteen nineteen").split()
+_TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
+_ENDS = {"one": "first", "two": "second", "three": "third", "five": "fifth", "eight": "eighth", "nine": "ninth", "twelve": "twelfth"}
+_MONTH = "(January|February|March|April|May|June|July|August|September|October|November|December)"
+
+
+def _words(n: int) -> str:
+    if n < 20:
+        return _ONES[n]
+    if n < 100:
+        return _TENS[n // 10 - 2] + (" " + _ONES[n % 10] if n % 10 else "")
+    size, name = (100, "hundred") if n < 1000 else (1000, "thousand") if n < 10**6 else (10**6, "million")
+    return f"{_words(n // size)} {name}" + (" " + _words(n % size) if n % size else "")
+
+
+def _nth(n: int) -> str:
+    *front, last = _words(n).split()
+    return " ".join([*front, _ENDS.get(last) or (last[:-1] + "ieth" if last.endswith("y") else last + "th")])
+
+
+def in_words(text: str) -> str:
+    """Figures written out. A voice made for another language reads "49" in that language, in the middle of an English sentence."""
+    text = re.sub(rf"\b(\d{{1,2}}) {_MONTH}\b", lambda m: f"the {_nth(int(m[1]))} of {m[2]}", text)
+    text = re.sub(rf"\b{_MONTH} (\d{{1,2}})\b(?!,? \d)", lambda m: f"the {_nth(int(m[2]))} of {m[1]}", text)
+    return re.sub(r"\d{1,3}(?:,\d{3})+|\d+", lambda m: _words(int(m[0].replace(",", ""))) if len(m[0]) < 10
+                  else " ".join(_ONES[int(d)] for d in m[0]), text)
+
+
+class _Changeable:
+    """Pitch and pace. Both are asked of the voice itself: to sound higher it speaks slower and is then played faster by the
+    same factor. That works on a stream, leaves no seams and costs no time."""
+
+    _voice: str | None
+    _pace, _up = 1.0, 1.0
+
+    def like(self, voice: str | None, pace: float = 1, pitch: float = 0) -> Any:
+        v = copy.copy(self)
+        v._voice, v._pace, v._up = voice, pace, 2 ** (pitch / 12)
+        return v
+
+    @property
+    def _speed(self) -> float:
+        return round(self._pace / self._up, 3)
+
+    def _readable(self, text: str) -> str:
+        return in_words(text) if re.match(r"h[fm]_", self._voice or "") else text
+
+
+class KokoroVoice(_Changeable):
     """Kokoro 82M on this computer."""
 
     def __init__(self, model: str | Path, voices: str | Path, voice: str = "af_heart", threads: int = 2) -> None:
@@ -40,37 +90,42 @@ class KokoroVoice:
         self._voice = voice
 
     def _say(self, text: str) -> bytes:
-        sound, _ = self._k.create(text, voice=self._voice, speed=1.05, lang="en-us")
+        sound, _ = self._k.create(text, voice=self._voice, speed=1.05 * self._speed, lang="en-us")
+        if self._up != 1:
+            import soxr
+            sound = soxr.resample(sound, RATE * self._up, RATE)
         return (np.clip(sound, -1, 1) * 32767).astype("<i2").tobytes()
 
     async def stream(self, text: str) -> AsyncIterator[bytes]:
-        loop, parts = asyncio.get_running_loop(), breaths(text)
+        loop, parts = asyncio.get_running_loop(), breaths(self._readable(text))
         for i, part in enumerate(parts):
             yield await loop.run_in_executor(_pool, self._say, part) + bytes(RATE // 10 * 2 if i < len(parts) - 1 else 0)
 
 
-class HostedVoice:
+class HostedVoice(_Changeable):
     """Any voice behind an OpenAI-style /audio/speech address that can stream raw samples."""
 
     def __init__(self, base_url: str, key: str, model: str, voice: str | None, client: httpx.AsyncClient | None = None) -> None:
         self._url, self._head = base_url.rstrip("/") + "/audio/speech", {"Authorization": f"Bearer {key}"}
-        self._body = {"model": model, "response_format": "pcm", **({"voice": voice} if voice else {})}
+        self._body, self._voice = {"model": model, "response_format": "pcm"}, voice
         self._name, self._client = model, client or httpx.AsyncClient(timeout=httpx.Timeout(15, connect=5))
 
     async def stream(self, text: str) -> AsyncIterator[bytes]:
+        body = {**self._body, **({"voice": self._voice} if self._voice else {}), **({"speed": self._speed} if self._speed != 1 else {}),
+                "input": self._readable(text)}
         try:
-            async with self._client.stream("POST", self._url, headers=self._head, json={**self._body, "input": text}) as r:
+            async with self._client.stream("POST", self._url, headers=self._head, json=body) as r:
                 if r.status_code != 200:
                     raise ProviderError("rate_limited" if r.status_code == 429 else "refused", self._name,
                                         f"{r.status_code} {(await r.aread())[:200].decode('utf-8', 'replace')}")
                 rate = re.search(r"rate=(\d+)", r.headers.get("content-type", ""))
-                async for piece in _prepare(r.aiter_bytes(), int(rate[1]) if rate else RATE):
+                async for piece in _prepare(r.aiter_bytes(), (int(rate[1]) if rate else RATE) * self._up):
                     yield piece
         except httpx.HTTPError as e:
             raise ProviderError("unavailable", self._name, repr(e)) from e
 
 
-async def _prepare(chunks: AsyncIterator[bytes], rate: int) -> AsyncIterator[bytes]:
+async def _prepare(chunks: AsyncIterator[bytes], rate: float) -> AsyncIterator[bytes]:
     """Whole samples, our rate, and no silence before the first sound: the caller is waiting."""
     import soxr
     change = soxr.ResampleStream(rate, RATE, 1, dtype="int16") if rate != RATE else None

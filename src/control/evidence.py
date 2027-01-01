@@ -38,6 +38,11 @@ class EvidenceSet:
         self.about = subject
         return [self._add(subject, k, v, tool, now_ms, ttl_ms, True) for k, v in data.items()]
 
+    def know(self, subject: str, sentences: Iterable[str]) -> None:
+        """What the owner wrote down. It may be repeated as it stands, and never changes what "it" means."""
+        for i, s in enumerate(sentences, 1):
+            self._add(subject, f"known_{i}", s, "account", 0, None, True)
+
     def add_tool_failure(self, tool: str, subject: str, reason: str, now_ms: int) -> Fact:
         return self._add(subject, "lookup_failed", reason, tool, now_ms, None, False)
 

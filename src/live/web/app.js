@@ -1,6 +1,7 @@
-import { Call, clamp, loudness as levelOf } from './call.js';
+import { Call, clamp } from './call.js';
 import { Tape } from './tape.js';
-import { Mic, Recording, Speaker } from './audio.js';
+import { Recording } from './audio.js';
+import { Line } from './line.js';
 
 const $ = id => document.getElementById(id), body = document.body;
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -86,48 +87,19 @@ function frame(clock) {
 
 /* ── a live call ───────────────────────────────────────────────────────── */
 
-class Live {
-  constructor() { this.t0 = performance.now(); this.clock = () => performance.now() - this.t0; this.log = []; }
-
+class Live extends Line {
   async start(withMic) {
-    this.speaker = new Speaker(this.clock); this.mic = new Mic(this.clock, pcm => this.ws?.readyState === 1 && this.ws.send(pcm.buffer));
-    this.call = call = new Call(this.mic.track); call.state = 'Connecting'; T = 0; view('call');
-    if (withMic) try { await this.mic.open(); } catch (e) { this.deaf(e); }
-    const ws = this.ws = new WebSocket(new URL('ws/call', location.href.replace(/^http/, 'ws'))); ws.binaryType = 'arraybuffer';
-    ws.onopen = () => this.send('call.start', { hears: $('hears')?.value, thinks: $('thinks')?.value, speaks: $('speaks')?.value });
-    ws.onmessage = m => typeof m.data === 'string' ? this.event(JSON.parse(m.data)) : this.sound(new Uint8Array(m.data));
-    ws.onclose = () => this.finish(this.why || (this.ending ? 'Call ended' : 'The connection dropped'));
-    this.reports = setInterval(() => { this.speaker.advance(e => this.keep(e)); this.tell(); }, 100);
+    call = this.call; T = 0; view('call');
+    await this.open(withMic, { hears: $('hears')?.value, thinks: $('thinks')?.value, speaks: $('speaks')?.value });
   }
   deaf(e) {
     call.problem = e.name === 'NotAllowedError' ? 'The browser blocked the microphone. You can type instead.' : 'No microphone found. You can type instead.';
     $('mute').hidden = true; call.version++; $('text').focus();
   }
-  send(type, fields = {}) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify({ type, ...fields })); }
-  keep(e) { this.log.push(e); this.call.apply(e); }
-  event(e) {
-    e.server_t = e.t; e.t = this.clock();
-    if (e.type === 'agent.hold') this.speaker.hold();
-    if (e.type === 'agent.release') this.speaker.release();
-    if (e.type === 'agent.cancel') { this.speaker.advance(x => this.keep(x)); this.speaker.cancel(); }
-    if (e.type === 'caller.speaking' || e.type === 'caller.final') this.call.problem = '';
-    if (e.type === 'session.ended') { this.why = e.reason; return; }             // kept once, when the sound has stopped too
-    this.keep(e);
-  }
-  /* first byte: length of the clause id; then the id, then 16 bit samples at 24 kHz */
-  sound(b) {
-    const n = b[0], id = new TextDecoder().decode(b.subarray(1, 1 + n)), pcm = new Int16Array(b.slice(1 + n).buffer), c = this.call.clauses.get(id);
-    if (!c) return; this.speaker.push(id, c.turn, pcm);
-    const step = 768, env = []; for (let i = 0; i < pcm.length; i += step) env.push(levelOf(pcm, i, Math.min(pcm.length, i + step)));
-    this.call.sound(id, env); this.call.version++;
-  }
-  tell() { const r = this.speaker.report; if (r && (r.turn_id !== this.told?.turn_id || r.played_ms !== this.told.played_ms)) { this.told = r; this.send('playback', r); } }
-  tick() { T = this.clock(); this.speaker.advance(e => this.keep(e)); }
-  finish(why) {
-    if (this.over) return; this.over = true; clearInterval(this.reports); this.speaker.advance(e => this.keep(e)); this.mic.close();
-    this.keep({ type: 'session.ended', t: this.clock(), reason: why }); call.state = why; live = null; $('mute').hidden = false;
-    const rec = Recording.fromLive(this.log, this.mic, this.speaker); this.speaker.close();
-    if (this.log.some(e => e.type === 'play')) review(rec, why); else { call = idle; view('before'); set($('you'), why === 'Call ended' ? 'Ask Mava about one of these orders.' : why + '. Please try again.'); }
+  tick() { T = this.clock(); super.tick(); }
+  ended(rec, why) {
+    live = null; $('mute').hidden = false;
+    if (this.log.some(e => e.type === 'play')) review(rec, why); else { call = idle; view('before'); set($('you'), why === 'Call ended' ? ask() : why + '. Please try again.'); }
   }
 }
 
@@ -166,7 +138,7 @@ function review(rec, title, autoplay) {
   const whole = new Call(); for (const e of [...rec.log].sort((a, b) => a.t - b.t)) whole.apply(e);
   const list = whole.turns.filter(t => t.text || t.clauses.length), waits = list.filter(t => t.trace).map(t => t.trace.wait_ms).sort((a, b) => a - b), stopped = [...whole.clauses.values()].filter(c => c.draft).length;
   const mid = waits.length ? (waits[(waits.length - 1) >> 1] + waits[waits.length >> 1]) / 2000 : 0;
-  set($('after-title'), (waits.length ? `Mava usually answered after ${mid.toFixed(1)} seconds` : 'The call, as text') + (stopped ? ` and held back ${stopped > 1 ? stopped : 'one'} of its own sentences.` : '.'));
+  set($('after-title'), (waits.length ? `${rec.about?.assistant?.name || setup?.agent || 'Mava'} usually answered after ${mid.toFixed(1)} seconds` : 'The call, as text') + (stopped ? ` and held back ${stopped > 1 ? stopped : 'one'} of its own sentences.` : '.'));
   $('exchanges').replaceChildren(...list.map(t => {
     const start = t.wait?.a ?? rec.log.find(e => e.type === 'play' && whole.clauses.get(e.clause_id)?.turn === t.id)?.t ?? 0;
     const at = make('button', { className: 'at', textContent: stamp(start) }); at.onclick = () => { const on = replay.playing; replay.pause(); replay.seek(Math.max(0, start - 2500)); if (on) replay.play(); scrollTo({ top: 0, behavior: 'smooth' }); };
@@ -186,10 +158,11 @@ function review(rec, title, autoplay) {
 
 /* ── buttons ───────────────────────────────────────────────────────────── */
 
-const reset = () => { replay?.pause(); replay = null; call = idle; T = 0; $('after').hidden = true; view('before'); set($('you'), 'Ask Mava about one of these orders.'); };
+const ask = () => `Ask ${setup?.agent || 'Mava'} about one of these orders.`;
+const reset = () => { replay?.pause(); replay = null; call = idle; T = 0; $('after').hidden = true; view('before'); set($('you'), ask()); };
 $('start').onclick = async () => { $('start').disabled = true; live = new Live(); try { await live.start(!setup?.typing_only); } finally { $('start').disabled = false; } };
 $('sample').onclick = async () => { $('sample').disabled = true; try { review(await Recording.fromFile('sample-call.json'), 'Sample call', true); } finally { $('sample').disabled = false; } };
-$('end').onclick = () => { if (!live) return; live.ending = true; live.send('session.end'); const l = live; setTimeout(() => l.finish('Call ended'), 400); };
+$('end').onclick = () => live?.hangUp();
 $('mute').onclick = () => { const m = live.mic.muted = !live.mic.muted; $('mute').setAttribute('aria-pressed', m); set($('mute'), m ? 'Unmute' : 'Mute'); };
 $('person').onclick = () => live?.send('person.wanted');
 $('type').onsubmit = e => { e.preventDefault(); const text = $('text').value.trim(); if (text && live) { live.send('caller.typed', { text }); $('text').value = ''; } };
@@ -215,9 +188,10 @@ async function begin() {
   if (!setup) { $('start').hidden = true; $('sample').className = 'main'; set($('choices'), 'This page is running without its server, so it can only play the sample call.'); }
   else {
     const old = id => { const v = localStorage.getItem('mava.' + id), list = setup[id]; return list.some(o => o.id === v && o.ready) ? v : setup.defaults[id]; };
-    $('choices').replaceChildren('Mava hears with ', pick('hears', setup.hears, old('hears')), ', thinks with ', pick('thinks', setup.thinks, old('thinks')), ' and speaks with ', pick('speaks', setup.speaks, old('speaks')), '. Refunds are decided on the ', make('a', { href: 'staff', target: 'mava-staff', textContent: 'staff page' }), '.');
+    $('choices').replaceChildren(setup.agent + ' hears with ', pick('hears', setup.hears, old('hears')), ', thinks with ', pick('thinks', setup.thinks, old('thinks')), ' and speaks with ', pick('speaks', setup.speaks, old('speaks')), '. Refunds are decided on the ', make('a', { href: 'studio/', target: 'mava-studio', textContent: 'studio' }), '.');
     if (setup.cannot) { $('start').disabled = true; set($('you'), setup.cannot + ' Choose what is missing below.'); }
   }
+  if (setup) { document.title = setup.agent; set(document.querySelector('h1'), setup.agent); $('text').placeholder = 'You can also type here'; $('text').setAttribute('aria-label', 'Type to ' + setup.agent); if (!setup.cannot) set($('you'), ask()); }
   await document.fonts.ready; tape.size(); view('before'); requestAnimationFrame(frame);
 }
 begin();

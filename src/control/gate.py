@@ -218,6 +218,8 @@ class CommitmentGate:
 
     async def check(self, text: str, evidence: EvidenceSet, now_ms: int) -> GateResult:
         text = text.translate(_TYPED)              # one character for one, so positions stay valid
+        if fact := _quoted(text, [f for f in evidence.trusted() if f.field.startswith("known_")]):
+            return GateResult(Decision.SPEAK, text, [Claim("known", 0, len(text), Support.SUPPORTED, fact.id)])
         claims = self._claims(text, evidence, now_ms)
         bad = [c for c in claims if c.support is not Support.SUPPORTED]
         if bad:
@@ -349,6 +351,47 @@ def _unrecognised(text: str, checked: list[tuple[int, int]]) -> list[str]:
             out.append(part)
         start = cut.end() if cut else end
     return out
+
+
+_WORD = re.compile(r"\d+(?:[.:]\d+)*|[^\W\d_]+")
+_SILENT = frozenset("we our us the a an is are am it its on at from of in by you your do does be been and s re ll ve".split())
+_SYMBOL = {"$": "dollars", "₹": "rupees", "€": "euros", "£": "pounds"}
+_LIMITS = _r(r"\b(?:unless|except|excluding|only|if|when|while|provided|subject|depending|but|not|never|no|without)\b|n't\b")
+
+
+def _plain(text: str) -> str:
+    text = re.sub(r"\b([ap])\.m\b\.?", r"\1m", text.translate(_TYPED).lower())
+    text = re.sub(r"(?<=\d),(?=\d{3})", "", text)
+    return re.sub(r"([$₹€£])\s?(\d+(?:\.\d+)?)", lambda m: f"{m[2]} {_SYMBOL[m[1]]}", text)
+
+
+def _parts(text: str) -> list[tuple[int, int]]:
+    cuts = [(m.start(), m.end()) for m in _SPLIT.finditer(text)]
+    return [(a, b) for a, b in zip([0, *(e for _, e in cuts)], [*(s for s, _ in cuts), len(text)]) if text[a:b].strip()]
+
+
+def _content(part: str) -> list[str]:
+    words = _WORD.findall(part.replace("n't", " not"))
+    return [{"until": "to", "till": "to"}.get(w, w) for w in words if w not in _SILENT]
+
+
+def _quoted(text: str, known: list[Fact]) -> Fact | None:
+    """Is this a sentence of the owner's, or whole parts of one, in the same words and the same order?
+
+    Meaning is not weighed here. "Open on Sunday" shares its words with "open Monday to Saturday, closed on Sunday" and is
+    false, so parts of parts do not count, and nothing may be left out that limits what is said."""
+    text = _plain(text)
+    said = [w for a, b in _parts(text) if not any(p.search(text[a:b].strip()) for p in _TALK[:2]) for w in _content(text[a:b])]
+    for f in known if said else ():
+        whole = _plain(str(f.value))
+        parts = _parts(whole)
+        for i, (start, _) in enumerate(parts):
+            got: list[str] = []
+            for a, b in parts[i:]:
+                got += _content(whole[a:b])
+                if got == said and not _LIMITS.search(whole[:start] + " | " + whole[b:]):
+                    return f
+    return None
 
 
 def _amount(m: re.Match[str]) -> tuple[float, str | None]:

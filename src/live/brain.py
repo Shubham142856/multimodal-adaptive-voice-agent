@@ -19,24 +19,32 @@ import httpx
 from src.control.providers import FallbackChain, ProviderError
 from src.control.session import Call, Say, View
 
-RULES = """You are Mava, the voice assistant of an online store, on a phone call with {name}, who is signed in.
+SPEECH = """You are {me}, the voice assistant of {business}, on a phone call with {name}, who is signed in.
 
 How you speak: like a calm, competent person on the phone. Put the answer in the first sentence. One or two short \
 sentences, then stop. If a result confirms one thing the caller said and contradicts another, say both. One question \
 at a time, and only if you need the answer. No lists, no markdown, no emoji. Do not repeat yourself and do not \
-describe feelings. The caller's words come from speech recognition and can contain mistakes.
+describe feelings. The caller's words come from speech recognition and can contain mistakes."""
 
-What you may say: only what the tool results show. Use their numbers and dates exactly, written like "$149.99" and \
+ORDERS = """What you may say about orders: only what the tool results show. Use their numbers and dates exactly, written like "$149.99" and \
 "3 January". Say "the payment went through" for captured, "the order still shows as unpaid" for a flag that says \
-unpaid, "it is in transit" and "it was delivered on ...". If a result does not contain the answer, say you don't \
-have that information. Never promise a time, a fix, a fee or a gift.
-
-Tools: call get_order before saying anything about an order, without announcing it. If a caller wants money back, \
-call request_refund; that only asks a colleague. Then say the refund is waiting for a colleague to approve it. Say it \
-has gone through only if the result says succeeded. If the result is refused, say the refund request was declined and \
-give the reason from the result. If the caller wants to talk to a person, call get_person.
+unpaid, "it is in transit" and "it was delivered on ...". Call get_order before saying anything about an order, \
+without announcing it. {refunds}
 
 {name}'s orders: {orders}. If it is unclear which one is meant, ask."""
+
+KNOWN = """What you know about {business}. When one of these sentences answers the question, say that sentence in the same \
+words, with its condition, and add nothing to it:
+{known}"""
+
+ALWAYS = """If you do not have the answer, say you don't have that information and ask whether a colleague should help. Never \
+promise a time, a fix, a fee or a gift. Call get_person, without announcing it, only when the caller has asked for a \
+person or said yes to your offer of a colleague. A new question is not a yes: answer it."""
+
+REFUNDS = """If a caller wants money back, call request_refund; that only asks a colleague. Then say the refund is \
+waiting for a colleague to approve it. Say it has gone through only if the result says succeeded. If the result is \
+refused, say the refund request was declined and give the reason from the result."""
+NO_REFUNDS = "You cannot arrange refunds. If a caller wants money back, call get_person."
 
 TOOLS = [
     {"type": "function", "function": {
@@ -80,10 +88,10 @@ _KIND = {429: "rate_limited", 408: "timeout", 400: "refused", 401: "refused", 40
 
 class ChatModel:
     def __init__(self, name: str, base_url: str, key: str, model: str, extra: dict[str, Any] | None = None,
-                 rules: str = "", client: httpx.AsyncClient | None = None) -> None:
+                 rules: str = "", client: httpx.AsyncClient | None = None, tools: list[dict[str, Any]] | None = None) -> None:
         self.name, self._url, self._rules = name, base_url.rstrip("/") + "/chat/completions", rules
         self._head = {"Authorization": f"Bearer {key}"}
-        self._body = {"model": model, "tools": TOOLS, "stream": True, "temperature": 0.3, "max_tokens": 400, **(extra or {})}
+        self._body = {"model": model, "tools": TOOLS if tools is None else tools, "stream": True, "temperature": 0.3, "max_tokens": 400, **(extra or {})}
         self._client = client or httpx.AsyncClient(timeout=httpx.Timeout(30, connect=5))
 
     async def __call__(self, view: View) -> AsyncIterator[Say | Call]:
@@ -143,11 +151,11 @@ MINDS = (
 
 
 def mind(choice: str, keys: dict[str, str], rules: str, ollama: tuple[str, str] = ("http://localhost:11434", "llama3.2:1b"),
-         client: httpx.AsyncClient | None = None) -> FallbackChain:
+         client: httpx.AsyncClient | None = None, tools: list[dict[str, Any]] | None = None) -> FallbackChain:
     """The chosen model, then the other hosted ones. The model on this computer stands alone."""
     if choice == "ollama":
-        here = ChatModel("ollama", ollama[0].rstrip("/") + "/v1", "ollama", ollama[1], rules=rules, client=client)
+        here = ChatModel("ollama", ollama[0].rstrip("/") + "/v1", "ollama", ollama[1], rules=rules, client=client, tools=tools)
         return FallbackChain([("ollama", here)], first_token_s=60, stall_s=30)
     usable = sorted((m for m in MINDS if keys.get(m.where)), key=lambda m: m.id != choice)
-    return FallbackChain([(m.id, ChatModel(m.id, URL[m.where], keys[m.where], m.model, m.extra, rules, client))
+    return FallbackChain([(m.id, ChatModel(m.id, URL[m.where], keys[m.where], m.model, m.extra, rules, client, tools))
                           for m in usable], first_token_s=4.0)

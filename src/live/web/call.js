@@ -35,7 +35,7 @@ export function timing(text, env, ms) {
 const STATE = {
   'session.started': 'Connected', 'caller.speaking': 'Listening', 'caller.resumed': 'Listening', 'turn.ended': 'Thinking',
   'tool.started': 'Looking it up', 'agent.hold': 'Letting you speak', 'agent.release': 'Speaking', 'agent.cancel': 'Listening',
-  'agent.done': 'Your turn', 'degraded': 'Trouble on our side', 'session.ended': 'Call ended',
+  'agent.done': 'Your turn', 'person.joined': 'You are talking to a colleague', 'degraded': 'Trouble on our side', 'session.ended': 'Call ended',
 };
 
 export class Call {
@@ -81,6 +81,10 @@ export class Call {
       case 'action.state': this.learn({ t: e.t, facts: [{ id: 'state', subject: this.about, field: 'refund', value: e.state }] }); break;
       case 'approval.requested': this.waitingFor = e.action_id; break;
       case 'approval.decided': this.waitingFor = null; break;
+      case 'person.joined': {            // their sound carries this id; there are no words, because nobody writes them down
+        const p = { id: e.clause_id, turn: e.clause_id, person: true, text: '', claims: [], env: [], ms: 0, words: [], heard: 0 };
+        this.clauses.set(p.id, p); this.turn(p.turn).clauses.push(p); this.held = false; break;
+      }
       case 'session.ended': this.state = e.reason || 'Call ended'; break;
       case 'turn.trace': Object.assign(this.turn(e.turn_id), { trace: e }); break;
       case 'play': this.play(e); return;
@@ -102,12 +106,12 @@ export class Call {
     const c = this.clauses.get(p.clause_id), turn = c && this.turn(c.turn);
     if (!c) return;
     if (turn.wait && turn.wait.b === null) turn.wait.b = p.t;
-    if (!this.held) this.state = 'Speaking';
+    if (!this.held && !c.person) this.state = 'Speaking';
     if (this.floor !== 'agent') { this.floor = 'agent'; this.version++; }
   }
 
   sound(id, env) { const c = this.clauses.get(id); if (c) { c.env.push(...env); this.retime(c); } }
-  retime(c) { c.words = timing(c.text, c.env, c.ms); }
+  retime(c) { c.words = c.text ? timing(c.text, c.env, c.ms) : []; }
 
   /* Milliseconds of a clause that had been played at time T. */
   played(c, T) { let s = 0; for (const p of this.plays) if (p.clause_id === c.id) s += clamp(T - p.t, 0, p.ms); return s; }

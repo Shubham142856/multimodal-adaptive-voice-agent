@@ -1,11 +1,13 @@
 """The voice: pieces, rates, stored lines, and what happens when it fails."""
 
+import json
+
 import httpx
 import numpy as np
 import pytest
 
 from src.control.providers import ProviderError
-from src.live.voices import HostedVoice, StoredLines, Voices, breaths
+from src.live.voices import HostedVoice, StoredLines, Voices, breaths, in_words
 
 
 def test_long_sentences_are_voiced_in_breaths_so_the_first_sound_comes_early():
@@ -68,3 +70,46 @@ async def test_hosted_refusal_is_an_error():
     v = HostedVoice("http://x", "k", "m", "v", client=httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(402, text="no credit"))))
     with pytest.raises(ProviderError):
         await all_of(v)
+
+
+@pytest.mark.parametrize("written,spoken", [
+    ("The payment of 149 dollars and 99 cents went through.", "The payment of one hundred forty nine dollars and ninety nine cents went through."),
+    ("It was delivered on 3 January.", "It was delivered on the third of January."),
+    ("It arrives on 21 March.", "It arrives on the twenty first of March."),
+    ("September 30", "the thirtieth of September"),
+    ("Order B, 2, 0, 7, is here.", "Order B, two, zero, seven, is here."),
+    ("12 percent of 20,005", "twelve percent of twenty thousand five"),
+    ("No figures here.", "No figures here."),
+])
+def test_figures_as_words_for_voices_that_would_read_them_in_hindi(written, spoken):
+    """Found by transcribing: hf_alpha read "$149.99" as "unchas ... ninyanabe", and the date wrong."""
+    assert in_words(written) == spoken
+
+
+def hosted(seen, seconds=1.0, voice="af_heart"):
+    def answer(request):
+        seen.append(json.loads(request.content))
+        x = (np.sin(2 * np.pi * 200 * np.arange(int(24000 * seconds)) / 24000) * 9000).astype("<i2")
+        return httpx.Response(200, content=x.tobytes(), headers={"content-type": "audio/pcm;rate=24000"})
+    return HostedVoice("https://x.example", "k", "m", voice, client=httpx.AsyncClient(transport=httpx.MockTransport(answer)))
+
+
+async def test_a_changed_pitch_keeps_the_length_and_a_changed_pace_keeps_the_pitch():
+    """Higher by an octave: asked to speak half as fast, then played twice as fast."""
+    seen = []
+    v = hosted(seen).like("af_heart", pace=1, pitch=12)
+    x = np.frombuffer(b"".join(await all_of(v)), "<i2").astype(float)
+    assert seen[0]["speed"] == 0.5 and abs(len(x) - 12000) < 400              # the service would have sent twice as much
+    crossings = np.sum(np.diff(np.signbit(x))) / 2 / (len(x) / 24000)
+    assert 380 < crossings < 420
+    seen.clear()
+    await all_of(hosted(seen).like("af_heart", pace=1.2, pitch=0))
+    assert seen[0]["speed"] == 1.2
+
+
+async def test_a_hindi_voice_gets_words_and_an_english_one_gets_figures():
+    seen = []
+    await all_of(hosted(seen).like("hf_alpha"), "It costs 20 dollars.")
+    await all_of(hosted(seen).like("bf_emma"), "It costs 20 dollars.")
+    assert [s["input"] for s in seen] == ["It costs twenty dollars.", "It costs 20 dollars."]
+    assert [s["voice"] for s in seen] == ["hf_alpha", "bf_emma"]

@@ -379,3 +379,35 @@ def test_what_two_real_models_answered_to_25_questions(facts, true, text):
     ev.add_tool_result("get_order", "order:A81", facts, 1)
     r = check(text, ev)
     assert (r.decision is Decision.SPEAK) is true, r.reason
+
+
+# ── what the owner wrote down about the business ────────────────────────────
+
+KNOWN = ["We are open Monday to Saturday, 9 am to 7 pm, and closed on Sunday.", "A filling costs $80 and takes 40 minutes.",
+         "We do not usually open on public holidays.", "Delivery is free for orders over $50."]
+
+
+def business(text):
+    ev = EvidenceSet()
+    ev.know("business", KNOWN)
+    return asyncio.run(CommitmentGate().check(text, ev, 0))
+
+
+@pytest.mark.parametrize("text", [
+    "We're open Monday to Saturday, 9 am to 7 pm.", "We are open Monday to Saturday from 9 am until 7 pm.", "No, we're closed on Sunday.",
+    "A filling costs $80.", "A filling costs 80 dollars and takes 40 minutes.", "Delivery is free for orders over $50.",
+    "Sorry, we don't usually open on public holidays.",
+])
+def test_what_the_owner_wrote_may_be_repeated(text):
+    assert business(text).decision is Decision.SPEAK
+
+
+@pytest.mark.parametrize("text", [
+    "We're open on Sunday.",                       # both words are in the sentence, the statement is not
+    "We're open Monday and Saturday.", "We are closed on Saturday.", "We're open 9 am to 7 pm on Sunday.",
+    "A filling costs $40.", "A filling is free.", "It costs $80.",              # what does?
+    "We usually open on public holidays.", "Delivery is free.",                # the condition is missing
+    "A filling costs $80, and I can book you in for tomorrow.",
+])
+def test_what_only_sounds_like_it_may_not(text):
+    assert business(text).decision is Decision.REPLACE

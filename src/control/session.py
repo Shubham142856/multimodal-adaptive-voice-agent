@@ -20,9 +20,10 @@ not, until ``TURN_ENDED`` makes the draft official.
 from __future__ import annotations
 
 import asyncio
+import re
 from contextlib import aclosing
 from dataclasses import dataclass, field
-from typing import Any, AsyncIterator, Awaitable, Callable, Iterator, Protocol
+from typing import Any, AsyncIterator, Awaitable, Callable, Iterable, Iterator, Protocol
 
 from . import protocol
 from .actions import Action, ActionLedger, Execute, PolicyRefusal, State
@@ -35,6 +36,7 @@ from .speakable import speakable
 from .trace import TurnTrace
 from .turns import Frame, TurnEvent, TurnMachine
 
+THROUGH = "I'm putting you through to a colleague now."
 OPENING = "Hi, this is Mava, an automated assistant for the store. How can I help?"
 TROUBLE = "I'm having trouble on my side. I can put you through to a person."
 MOMENT = "One moment."
@@ -126,12 +128,13 @@ class Session:
                  send_audio: Callable[[str, bytes], None] = lambda clause_id, pcm: None, speculate: bool = True,
                  draft_from: float = 0.0, partial_every_ms: int | None = None,
                  anticipate: Callable[[str], "list[Call]"] = lambda text: [], bridge_after_ms: int | None = None,
-                 notices: dict[str, tuple[Callable[[], None], str]] | None = None) -> None:
+                 notices: dict[str, tuple[Any, ...]] | None = None, opening: str = OPENING) -> None:
         """draft_from: how finished a pause must sound (0 to 1) before a model call is spent on a draft.
         partial_every_ms: show the caller their words while they speak; costs one transcription each time.
         anticipate: lookups that the caller's words already call for. Done before the model is asked, they save a round trip.
         bridge_after_ms: say "One moment." when nothing was ready this long after the caller finished.
-        notices: harmless things the model may trigger, each with the line that is then true (call a colleague)."""
+        notices: harmless things the model may trigger, each with the line that is then true (call a colleague).
+        A condition on the caller's words and the agent's last line may follow, with the line for when it does not hold."""
         self.customer_id = customer_id
         self.history: list[Message] = []
         self.evidence = EvidenceSet()
@@ -140,6 +143,7 @@ class Session:
         self._gate, self._ledger, self._send, self._speculate = gate, ledger, send, speculate
         self._send_audio, self._draft_from, self._partial_every = send_audio, draft_from, partial_every_ms
         self._anticipate, self._bridge_after, self._notices = anticipate, bridge_after_ms, notices or {}
+        self._opening = opening
         self._heard = HeardLedger()
         self._loop = asyncio.get_running_loop()
         self._t0 = self._loop.time()
@@ -151,6 +155,8 @@ class Session:
         self._partial_task: asyncio.Task[None] | None = None
         self._carry = b""                         # said, but the caller went on before it was transcribed
         self._news: list[str] = []                # results that arrived while somebody was talking
+        self.away = False                         # a colleague has the call; the agent only listens
+        self._person, self._people = "", 0        # the id of their sound once they are on the line; how many came so far
 
     def now(self) -> float:
         return (self._loop.time() - self._t0) * 1000
@@ -163,12 +169,44 @@ class Session:
 
     def start(self) -> None:
         self._emit("session.started", customer_id=self.customer_id)
-        self._say_alone(OPENING)
+        self._say_alone(self._opening)
 
     def announce(self, text: str) -> None:
         """Say a fixed line as soon as nobody is talking."""
-        self._news.append(text)
-        self._say_news()
+        if not self.away:
+            self._news.append(text)
+            self._say_news()
+
+    # ── a colleague in the call ─────────────────────────────────────────────
+
+    def whisper(self, text: str) -> None:
+        """A hint for the next answer. What comes of it goes through the gate like everything else."""
+        self.history.append(Message("note", f"A colleague listening in asks you to do this in your next answer, without mentioning them: {text}"))
+
+    def hand_over(self) -> None:
+        """The agent announces the colleague and then keeps quiet. ``person.joined`` follows when that has been heard."""
+        if not self.away:
+            self._clear_floor()
+            self._drop_draft()
+            self.away, self._news = True, [THROUGH]
+            self._say_news()
+
+    def hand_back(self, line: str) -> None:
+        if self.away:
+            self._drop_draft()
+            self.away = False
+            if self._person:
+                self._emit("person.left")
+            self._person = ""
+            self.history.append(Message("note", "A colleague has talked to the caller and has left the call again."))
+            self._news = [line]
+            self._say_news()
+
+    def _person_joins(self, t: _Turn) -> None:
+        if self.away and t.line == THROUGH and not self._person:
+            self._people += 1
+            self._person = f"person{self._people}"
+            self._emit("person.joined", clause_id=self._person)
 
     def on_text(self, text: str) -> None:
         """Typed instead of spoken. The turn is over by definition."""
@@ -228,8 +266,7 @@ class Session:
         a = self._ledger.get(action_id)
         self._note_action(a)
         self._emit("action.state", action_id=action_id, state=a.state.value)
-        self._news.append(self._gate.state_line(self.evidence))
-        self._say_news()
+        self.announce(self._gate.state_line(self.evidence))
 
     # ── decisions of the turn machine ───────────────────────────────────────
 
@@ -304,6 +341,7 @@ class Session:
         if missed:
             self.history.append(Message("note", "The caller did not hear all of: " + " ".join(missed)))
         self._emit("agent.cancel", turn_id=t.id, heard=heard)
+        self._person_joins(t)
 
     def _withdraw(self, t: _Turn) -> None:
         """Nothing of this reply was audible yet, so the caller's next words belong to the same turn."""
@@ -374,6 +412,8 @@ class Session:
             self._tell(t, "caller.final", turn_id=t.id, text=text)
         elif not self._owes_answer():
             return                                 # a cough or a door: nobody asked anything
+        if self.away:
+            return                                 # written down for the record; the colleague answers
         for call in self._anticipate(text):
             if not self._known(call):
                 await self._call(t, call)
@@ -464,6 +504,8 @@ class Session:
 
         async def say(clauses: list[str]) -> bool:
             for clause in clauses:
+                if t.corrected and _same(clause, t.planned.values()):
+                    continue                       # the new draft starts over, but the caller has already heard this
                 again = not t.corrected
                 if not (said := await self._speak(t, clause, retry=again)):
                     if again:                      # tell the model what was wrong with it, once
@@ -528,8 +570,12 @@ class Session:
         if c.tool in self._actions or c.tool in self._notices:
             await t.committed.wait()                                 # a draft never asks for an action
         if c.tool in self._notices:
-            do, line = self._notices[c.tool]
-            do()
+            do, line, *only = self._notices[c.tool]                  # only: when it may be done, and what to say otherwise
+            before = next((m.text for m in reversed(self.history) if m.role == "agent"), "")
+            if only and not only[0](t.text or "", before):
+                line = only[1]
+            else:
+                do()
             await self._speak(t, line, fixed=True)
             return True
         self._calls += 1
@@ -583,6 +629,7 @@ class Session:
         _stop(self._overlap_task)
         self._machine.agent_stopped()
         self._emit("agent.done", turn_id=t.id)
+        self._person_joins(t)
         self._say_news()
 
     def _say_news(self) -> None:
@@ -628,6 +675,11 @@ class Session:
 
 _NOT_SAID = ('You wrote "{}". It was not said, because no tool result shows it. If something has to be done first, call the '
              "tool now. Otherwise answer in other words, using only what the tool results say.")
+
+
+def _same(clause: str, said: Iterable[str]) -> bool:
+    words = re.findall(r"[^\W_]+", clause.lower())
+    return any(words == re.findall(r"[^\W_]+", s.lower()) for s in said)
 
 
 def _claims(r: GateResult) -> list[dict[str, Any]]:

@@ -42,16 +42,21 @@ TO_CLIENT: dict[str, tuple[str, ...]] = {
     "action.state": ("action_id", "state"),
     "turn.trace": ("turn_id", "wait_ms", "stages"),
     "degraded": ("turn_id", "reason"),
+    "person.joined": ("clause_id",),                        # a colleague talks now; their sound carries this id, at 16 kHz
+    "person.left": (),
     "session.ended": ("reason",),
 }
 
 FROM_CLIENT: dict[str, dict[str, type]] = {
-    "call.start": {},                                       # may name hears, thinks and speaks
+    "call.start": {},                                       # may name assistant, hears, thinks and speaks
     "playback": {"turn_id": str, "played_ms": int},                   # every 100 ms and when it stops
     "caller.typed": {"text": str},
     "person.wanted": {},
     "approval.decide": {"action_id": str, "approve": bool},            # only from a signed-in staff session
     "session.end": {},
+    "call.whisper": {"text": str},                                     # these three only on a colleague's socket
+    "call.take": {},
+    "call.return": {},
 }
 
 

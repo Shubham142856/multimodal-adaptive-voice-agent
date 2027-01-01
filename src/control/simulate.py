@@ -78,6 +78,7 @@ class Scene:
     voice_pieces: int = 1                # a clip arrives in this many pieces, 200 ms apart
     typed: list[tuple[int, str]] = field(default_factory=list)         # (when, what)
     announce: list[tuple[int, str]] = field(default_factory=list)
+    later: list[tuple[int, Callable[[Session], None]]] = field(default_factory=list)       # what a colleague does, and when
     voice: Callable[[str], tuple[int, int]] = lambda text: (len(text) * 60, 250)     # (duration, time to first audio)
 
 
@@ -171,9 +172,11 @@ async def _play(sc: Scene) -> Result:
         loop.call_later(when / 1000, session.on_text, text)
     for when, text in sc.announce:
         loop.call_later(when / 1000, session.announce, text)
+    for when, do in sc.later:
+        loop.call_later(when / 1000, do, session)
 
     queue, current, left, quiet, ended_at, now = list(sc.lines), 0, 0, 0, 0.0, 0.0
-    while quiet < 2000 or now < max((w for w, _ in [*sc.typed, *sc.announce]), default=0) + 200:
+    while quiet < 2000 or now < max((w for w, _ in [*sc.typed, *sc.announce, *sc.later]), default=0) + 200:
         now = session.now()
         if not left and queue:
             n = queue[0]

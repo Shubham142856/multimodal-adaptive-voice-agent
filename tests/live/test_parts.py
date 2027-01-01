@@ -74,3 +74,13 @@ def test_all_calls_share_one_connection_to_each_service(tmp_path):
     clients |= {id(p._make(n)._client) for n in ("groq-whisper", "router-inworld")}
     assert len(clients) == 1
     assert p.web()._transport._pool._keepalive_expiry >= 60
+
+
+def test_an_assistants_voice_decides_what_speaks(tmp_path):
+    keys = {"openrouter": "k"}
+    both = parts(tmp_path, ["kokoro"], keys)
+    assert both.speaks_for({"base": "abby", "here": False}) == "router-inworld"
+    assert both.speaks_for({"base": "ila", "here": False}) == "router-kokoro"
+    assert both.speaks_for({"base": "ila", "here": True}) == "kokoro"
+    assert parts(tmp_path, ["kokoro"]).speaks_for({"base": "ila", "here": False}) == "kokoro"         # no key
+    assert parts(tmp_path / "empty", [], keys).speaks_for({"base": "ila", "here": True}) == "router-kokoro"     # not fetched

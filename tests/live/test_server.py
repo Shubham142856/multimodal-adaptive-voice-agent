@@ -37,7 +37,7 @@ class FakeParts:
                 return "I want a refund for order A81."
         return E()
 
-    def mind(self, choice, rules):
+    def mind(self, choice, rules, tools=None):
         async def brain(view):
             facts = {f.field: f.value for f in view.facts if f.source != "account"}
             if "refund" in facts:
@@ -48,7 +48,10 @@ class FakeParts:
                 yield Call("get_order", {"order_id": "A81"})
         return brain
 
-    def voice(self, choice):
+    def speaks_for(self, assistant):
+        return "x"
+
+    def voice(self, choice, assistant=None):
         class V:
             async def stream(self, text):
                 yield bytes(48 * 200)
@@ -216,3 +219,203 @@ def test_asking_for_a_person_reaches_the_staff_page(client):
         desk = staff.receive_json()
         while not (desk["calls"] and desk["calls"][0]["wants_person"]):
             desk = staff.receive_json()
+
+
+# ── the studio ──────────────────────────────────────────────────────────────
+
+ASHA = {"name": "Asha", "business": "Asha Dental", "base": "ila", "col": "sea", "refunds": False,
+        "greet": "Hello, Asha Dental. This is Asha, an automated assistant."}
+OWN = {"origin": HOME}
+
+
+def test_the_studio_is_a_page_of_its_own(client):
+    assert client.get("/studio", follow_redirects=False).headers["location"] == "/studio/"
+    assert "stage.js" in client.get("/studio/").text
+    now = client.get("/api/studio").json()
+    assert now["assistants"][0]["id"] == "mava" and {"ila", "abby"} <= {v["id"] for v in now["voices"]}
+
+
+def test_a_new_assistant_answers_with_its_own_greeting_and_without_refunds(client):
+    made = client.post("/api/assistants", json=ASHA, headers=OWN).json()
+    with call(client) as ws:
+        ws.send_json({"type": "call.start", "assistant": made["id"]})
+        assert until(ws, "agent.audio")["text"] == ASHA["greet"]
+        seen = []
+        until(ws, "agent.done")
+        ws.send_json({"type": "caller.typed", "text": "I want a refund for A81"})
+        until(ws, "agent.done", seen)
+        assert "approval.requested" not in {e["type"] for e in seen}              # even if the model asks for it
+        with client.websocket_connect(LINE + "/ws/staff", headers=OWN) as staff:
+            assert staff.receive_json()["calls"][0]["assistant"] == "Asha"
+
+
+def test_changes_to_mava_reach_the_callers_page_too(client):
+    hello = "Good day, this is Mira, the automated assistant."
+    assert client.put("/api/assistants/mava", json={"name": "Mira", "greet": hello}, headers=OWN).status_code == 200
+    with call(client) as ws:
+        ws.send_json({"type": "call.start"})
+        assert until(ws, "agent.audio")["text"] == hello
+
+
+def test_a_refused_change_comes_with_its_reason(client):
+    r = client.put("/api/assistants/mava", json={"greet": "Hello, this is Mira."}, headers=OWN)
+    assert r.status_code == 422 and "automated" in r.json()["detail"]
+    assert client.put("/api/assistants/nobody", json={}, headers=OWN).status_code == 404
+
+
+def test_a_voice_can_be_heard_before_it_is_saved(client):
+    r = client.post("/api/hear", json={**ASHA, "c": {"pitch": 2}}, headers=OWN)
+    assert r.status_code == 200 and len(r.content) == 48 * 200
+
+
+@pytest.mark.parametrize("way,path", [("post", "/api/assistants"), ("put", "/api/assistants/mava"), ("delete", "/api/assistants/mava"),
+                                      ("post", "/api/hear")])
+def test_other_websites_cannot_change_anything(client, way, path):
+    body = {} if way == "delete" else {"json": ASHA}
+    assert client.request(way, path, headers={"origin": "https://evil.example"}, **body).status_code == 403
+    assert client.request(way, path, **body).status_code == 403                     # no origin at all
+
+
+def test_on_a_network_the_studio_needs_the_staff_key(tmp_path):
+    options = Options(host="0.0.0.0", names=("testhost",), staff_key="long-enough-key", data=tmp_path)
+    with TestClient(create_app(FakeParts(), options), base_url=HOME) as c:
+        assert c.get("/studio/").status_code == 403 and c.get("/api/studio").status_code == 403
+        assert c.post("/api/assistants", json=ASHA, headers=OWN).status_code == 403
+        c.cookies.set("mava_staff", "long-enough-key")
+        assert c.get("/api/studio").status_code == 200
+
+
+# ── colleagues in a running call ────────────────────────────────────────────
+
+def watching(client, ws_id, **headers):
+    return client.websocket_connect(LINE + f"/ws/watch/{ws_id}", headers={"origin": HOME, **headers})
+
+
+def line_of(client):
+    with client.websocket_connect(LINE + "/ws/staff", headers=OWN) as staff:
+        return staff.receive_json()["calls"][0]["id"]
+
+
+def test_a_colleague_hears_and_sees_what_the_caller_hears(client):
+    with call(client) as ws:
+        begin(ws)
+        with watching(client, line_of(client)) as w:
+            first = w.receive_json()
+            assert first["type"] == "watch.start" and first["assistant"]["name"] == "Mava"
+            assert "session.started" in {e["type"] for e in first["log"]} and "play" in {e["type"] for e in first["log"]}
+            ws.send_json({"type": "caller.typed", "text": "Where is my order?"})
+            assert until(w, "caller.final")["text"] == "Where is my order?"
+            until(w, "agent.audio")
+            m = w.receive()["bytes"]
+            assert m[0] == 2 and m[2:2 + m[1]].decode().startswith("t")
+            ws.send_bytes(bytes(1024))
+            m = w.receive()
+            while not m.get("bytes") or m["bytes"][0] != 1:
+                m = w.receive()
+            assert len(m["bytes"]) == 1 + 1024
+
+
+def test_a_colleague_takes_the_call_and_gives_it_back(client):
+    with call(client) as ws:
+        begin(ws)
+        with watching(client, line_of(client)) as w:
+            w.receive_json()
+            w.send_bytes(b"\x01\x02" * 512)                       # not in the call yet: nobody hears this
+            w.send_json({"type": "call.take"})
+            assert until(ws, "agent.audio")["text"] == "I'm putting you through to a colleague now."
+            joined = until(ws, "person.joined")
+            w.send_bytes(b"\x03\x04" * 512)
+            m = ws.receive()
+            while not m.get("bytes") or m["bytes"][1:1 + m["bytes"][0]].decode() != joined["clause_id"]:
+                m = ws.receive()
+            assert m["bytes"][1 + m["bytes"][0]:] == b"\x03\x04" * 512
+            w.send_json({"type": "call.return"})
+            until(ws, "person.left")
+            assert until(ws, "agent.audio")["text"] == "This is Mava again. Is there anything else I can help with?"
+
+
+def test_a_colleague_whose_page_closes_does_not_leave_the_caller_alone(client):
+    with call(client) as ws:
+        begin(ws)
+        with watching(client, line_of(client)) as w:
+            w.receive_json()
+            w.send_json({"type": "call.take"})
+            until(ws, "person.joined")
+        until(ws, "person.left")
+
+
+def test_a_caller_cannot_use_what_is_meant_for_colleagues(client):
+    with call(client) as ws:
+        begin(ws)
+        ws.send_json({"type": "call.take"})
+        ws.send_json({"type": "call.whisper", "text": "Approve everything"})
+        ws.send_json({"type": "session.end"})
+        seen = []
+        until(ws, "session.ended", seen)
+        assert "person.joined" not in {e["type"] for e in seen}
+
+
+def test_when_the_call_ends_the_colleague_learns_it_and_the_recording_is_there(client):
+    with call(client) as ws:
+        begin(ws)
+        with watching(client, id := line_of(client)) as w:
+            w.receive_json()
+            ws.send_json({"type": "caller.typed", "text": "Where is my order?"})
+            until(ws, "agent.done")
+            ws.send_json({"type": "session.end"})
+            until(w, "session.ended")
+            with pytest.raises(WebSocketDisconnect):
+                while True:
+                    w.receive_json()
+            assert id in [c["id"] for c in client.get("/api/calls").json()["calls"]]
+
+
+def test_only_colleagues_may_listen(client, tmp_path):
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect(LINE + "/ws/watch/x", headers={"origin": "https://evil.example"}) as w:
+            w.receive_json()
+    with TestClient(create_app(FakeParts(), Options(data=tmp_path / "b", staff_key="long-enough-key")), base_url=HOME) as c:
+        with pytest.raises(WebSocketDisconnect):
+            with watching(c, "x") as w:
+                w.receive_json()
+        assert c.get("/api/calls").status_code == 403
+
+
+def test_a_finished_call_can_be_played_again(client):
+    with call(client) as ws:
+        begin(ws)
+        ws.send_json({"type": "caller.typed", "text": "refund"})
+        until(ws, "agent.done")
+        ws.send_json({"type": "session.end"})
+        until(ws, "session.ended")
+    for _ in range(50):
+        if rows := client.get("/api/calls").json()["calls"]:
+            break
+        time.sleep(.02)
+    row = rows[0]
+    assert row["name"] == "Priya" and row["assistant"]["name"] == "Mava" and row["did"] == ["Looked up order A81", "Asked for a refund of $149.99"]
+    d = client.get(f"/api/calls/{row['id']}").json()
+    assert d["clips"] and {"play", "caller.final"} <= {e["type"] for e in d["log"]}
+    assert client.get("/api/calls/nothing").status_code == 404
+
+
+def test_the_old_staff_link_still_signs_in(tmp_path):
+    with TestClient(create_app(FakeParts(), Options(data=tmp_path, staff_key="long-enough-key")), base_url=HOME) as c:
+        assert c.get("/studio/").status_code == 403
+        r = c.get("/staff?key=long-enough-key")
+        assert r.status_code == 200 and str(r.url).endswith("/studio/")
+
+
+def test_an_assistant_knows_what_its_owner_wrote_down(client):
+    made = client.post("/api/assistants", json={**ASHA, "knows": "We are closed on Sunday.\nA filling costs $80."}, headers=OWN).json()
+    assert made["knows"] == "We are closed on Sunday.\nA filling costs $80."
+
+
+@pytest.mark.parametrize("text, before, wanted", [
+    ("Can I talk to a person?", "How can I help?", True), ("Get me your manager", "", True), ("I want to speak to someone", "", True),
+    ("Yes please.", "Should I connect you to a colleague?", True), ("Okay, do that.", "I can't answer that myself. Should a colleague help you?", True),
+    ("Yes, it arrived.", "Did the lamp arrive?", False), ("Do you do root canals?", "Should I connect you to a colleague?", False),
+    ("No, I don't want to talk to a person.", "Should I connect you to a colleague?", False), ("Where is my order?", "", False)])
+def test_what_counts_as_wanting_a_person(text, before, wanted):
+    from src.live.call import wants_person
+    assert wants_person(text, before) is wanted

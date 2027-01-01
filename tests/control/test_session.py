@@ -3,7 +3,7 @@
 import pytest
 from src.control import protocol
 from src.control.providers import ProviderError
-from src.control.session import ASKED, Call, Say
+from src.control.session import ASKED, THROUGH, Call, Say
 from src.control.simulate import Line, Scene, run
 
 ORDER = {"order_id": "A81", "customer_id": "C4521", "total": 149.99, "refunded": 0.0, "currency": "USD",
@@ -425,6 +425,20 @@ def test_something_harmless_is_done_and_announced_without_asking_the_model_again
     assert said(r)[1:] == ["I've told a colleague."] and told == [1]
 
 
+def test_a_colleague_is_only_called_when_the_caller_wants_one():
+    """Seen live: "Do you do root canals?" made the model call a person, without a word about not knowing."""
+    told, asked = [], []
+
+    def wanted(text, before):
+        asked.append((text, before))
+        return "person" in text
+
+    r = run(scene(lambda view: [Call("get_person", {})], lines=[Line("Do you do root canals?", 1500)],
+                  notices={"get_person": (lambda: told.append(1), "I've told a colleague.", wanted, "I can't answer that myself. Should a colleague help you?")}))
+    assert said(r)[1:] == ["I can't answer that myself. Should a colleague help you?"] and told == []
+    assert asked == [("Do you do root canals?", said(r)[0])]
+
+
 def test_a_few_milliseconds_lost_to_rounding_do_not_keep_the_floor():
     """Seen in a browser: clips of 1001.4 ms add up to one or two ms less than the server counted."""
     r = run(scene(playback_short_ms=12))
@@ -441,6 +455,62 @@ def test_the_proven_part_of_a_sentence_is_said_and_the_rest_is_not():
     assert r.session.history[-1].text.endswith("unpaid.") and "clause.dropped" not in types(r)
 
 
+def test_the_second_try_does_not_repeat_what_the_caller_already_heard():
+    """Seen live: the first sentence held, the second did not, and the new draft began with the first one again."""
+    tries = []
+
+    def brain(view):
+        tries.append(1)
+        yield Say("The payment went through. " + ("I've added a voucher. " if len(tries) == 1 else "Anything else? "))
+    r = run(scene(brain, anticipate=named))
+    assert said(r)[1:] == ["The payment went through.", "Anything else?"] and "clause.dropped" in types(r)
+
+
 def test_courtesy_alone_is_not_worth_saving():
     r = run(scene(lambda view: [Say("I understand, and I've added a voucher. ")], anticipate=named))
     assert said(r)[1:] == ["I can't confirm that yet."]
+
+
+# ── a colleague in the call ─────────────────────────────────────────────────
+
+def test_a_whispered_hint_reaches_the_model_with_the_next_question_and_is_never_read_out():
+    seen = []
+
+    def brain(view):
+        seen.append([m.text for m in view.history if m.role == "note"])
+        yield Say("Okay. ")
+    r = run(scene(brain, [Line("Hello there.", 900), Line("Can you help me?", 900)],
+                  later=[(7700, lambda s: s.whisper("Ask for the order number"))]))
+    assert not any("order number" in n for n in seen[0]) and any("Ask for the order number" in n for n in seen[-1])
+    assert not any("order number" in text for text in said(r))
+
+
+def test_a_colleague_who_takes_the_call_silences_the_agent_but_not_the_transcript():
+    asked = []
+
+    def brain(view):
+        asked.append(view.history[-1].text)
+        yield Say("Okay. ")
+    r = run(scene(brain, [Line("Hello there.", 900), Line("Who is this?", 900, after_ms=6000)], later=[(7800, lambda s: s.hand_over())]))
+    assert said(r)[-1] == THROUGH
+    assert [e["text"] for e in r.events if e["type"] == "caller.final"][-1] == "Who is this?"
+    assert "Who is this?" not in asked
+    assert r.session.away
+
+
+def test_while_a_colleague_talks_no_fixed_line_interrupts_them():
+    r = run(scene(lambda v: iter([Say("Okay. ")]), [Line("Hello there.", 900)],
+                  later=[(7800, lambda s: s.hand_over()), (12000, lambda s: s.announce("Are you still there?"))]))
+    assert "Are you still there?" not in said(r)
+
+
+def test_when_the_colleague_leaves_the_agent_knows_it_and_answers_again():
+    notes = []
+
+    def brain(view):
+        notes.extend(m.text for m in view.history if m.role == "note")
+        yield Say("Okay. ")
+    r = run(scene(brain, [Line("Hello there.", 900), Line("One more thing.", 900, after_ms=7500)],
+                  later=[(7800, lambda s: s.hand_over()), (11500, lambda s: s.hand_back("This is Mava again."))]))
+    assert "This is Mava again." in said(r) and said(r)[-1] == "Okay."
+    assert any("colleague" in n for n in notes) and not r.session.away
