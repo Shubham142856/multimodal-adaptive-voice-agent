@@ -86,7 +86,7 @@ This is the first decision, because your laptop (two cores, no GPU) decides it.
 | Option | Delay | Cost | Privacy | Verdict |
 |---|---|---|---|---|
 | **A. Hosted open model, streaming** | your own benchmark: 1.4 s median for the *whole* answer without streaming; the first word comes earlier | about a cent per call or less (30,000 tokens in, 1,000 out, at the prices below) | text leaves your machine; needs a data agreement | **Recommended to start** |
-| B. Rented GPU with vLLM and an 8–30B model | similar or better, and steady | by the hour, also when idle | stays with you | From about a hundred calls a day, or when privacy demands it |
+| B. Rented GPU with vLLM and an 8–30B model | similar or better, and steady | 24 GB cards are listed at about 0.27 to 0.89 dollars an hour, so 200 to 650 a month if always on, also when idle | on a server only you use, still in someone's data centre | When privacy demands it. On cost alone only from roughly a thousand calls a day, and later with the cheapest hosted models |
 | C. Local 1B model on the laptop | 6.7 s median | none | best | Only for development without a network |
 
 On OpenRouter's public list in late December 2026, suitable open models cost between 0.02 and 0.21 dollars per million input
