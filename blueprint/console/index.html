@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mava voice console</title>
+<meta name="claude:search" content="Interactive prototype of a voice support agent's console. Plays a recorded call on a moving tape: caller above the line, agent below, with each spoken claim tied to the fact behind it. You approve or decline a refund, try sentences against the agent's check, and compare three synthetic voices. Bold vermilion field with black and white ink.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#fff,#1b1311);--ink:light-dark(#1a0f0c,#fdf3ef);--soft:light-dark(#6b5a54,#bda9a2);
+  --line:light-dark(#e6dbd7,#3b2d29);--field:#d83814;--black:#1a0f0c;--white:#fff;
+  --band:light-dark(#1a0f0c,#fdf3ef);--on-band:light-dark(#fff,#1a0f0c);--mark:light-dark(#c22e0d,#ff7d5f);
+  --snappy:cubic-bezier(.2,.9,.3,1);--smooth:cubic-bezier(.22,.8,.25,1);--fast:160ms;--base:280ms;--slow:380ms}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.pad{padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin-inline:auto}
+h1,h2,h3,p,dl,dd,ol{margin:0}
+h2{font-size:clamp(28px,3.4vw,42px);line-height:1.06;font-weight:800;letter-spacing:-.02em;text-wrap:balance}
+h3{font-size:20px;line-height:1.2;font-weight:700}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:44px;transition:transform var(--fast) var(--snappy),background-color var(--fast),opacity var(--fast)}
+button:active{transform:scale(.96)}
+:focus-visible{outline:3px solid currentColor;outline-offset:3px;border-radius:4px}
+
+/* the tape */
+.stage{position:relative;background:var(--field);color:var(--white);height:clamp(540px,68vh,700px);overflow:hidden}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.top{position:relative;display:flex;justify-content:space-between;align-items:baseline;gap:24px;padding-top:22px}
+h1{font-size:30px;line-height:1;font-weight:800;letter-spacing:-.03em}
+.state{font-size:20px;font-weight:700;text-align:right}
+.facts{position:absolute;left:0;right:0;bottom:22px;display:flex;flex-wrap:wrap;gap:12px clamp(24px,5vw,72px);min-height:58px}
+.facts div{opacity:0;transform:translateY(14px);transition:opacity var(--slow) var(--smooth),transform var(--slow) var(--smooth)}
+.facts div.on{opacity:1;transform:none}
+.facts dt{font-size:14px;line-height:1.3}
+.facts dd{font-size:clamp(20px,2vw,26px);line-height:1.15;font-weight:800;letter-spacing:-.01em}
+
+/* controls, and the decision that takes their place */
+.bar{background:var(--band);color:var(--on-band)}
+.bar .wrap{display:grid;min-height:92px;align-items:center}
+.bar form,.bar .play{grid-area:1/1;display:flex;align-items:center;gap:14px 22px;flex-wrap:wrap;padding-block:16px;margin:0;transition:opacity var(--base) var(--smooth),transform var(--base) var(--smooth),visibility var(--base)}
+.bar .off{opacity:0;transform:translateY(16px);visibility:hidden}
+.main{background:var(--field);color:#fff;font-weight:700;padding:0 24px;min-height:52px;border-radius:26px}
+.main:hover{background:#bf3010}
+.plain{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px;padding:0 4px}
+.ask{font-size:clamp(20px,2.2vw,28px);font-weight:800;letter-spacing:-.01em;line-height:1.15;flex:1 1 320px}
+input[type=range]{flex:1 1 200px;height:44px;margin:0;background:none;appearance:none;-webkit-appearance:none;cursor:pointer;color:inherit}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--field) var(--p,0%),color-mix(in srgb,currentColor 30%,transparent) var(--p,0%))}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--field) var(--p,0%),color-mix(in srgb,currentColor 30%,transparent) var(--p,0%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-8px;border-radius:50%;background:currentColor}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:currentColor}
+#clock{min-width:3.2em}
+.note{font-size:15px;color:var(--soft);padding-block:14px;max-width:80ch}
+
+section{padding-block:clamp(44px,6vw,84px)}
+.moments{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:36px 28px;margin-top:32px}
+.moments li,.moments{list-style:none;padding:0}
+.moments button{display:block;width:100%;text-align:left;padding:0}
+.moments canvas{display:block;width:100%;height:190px;background:var(--field);transition:transform var(--base) var(--smooth)}
+.moments button:hover canvas{transform:translateY(-4px)}
+.moments h3{margin:16px 0 6px}
+.moments p{color:var(--soft);font-size:16px}
+.moments button span{display:inline-block;margin-top:8px;text-decoration:underline;text-underline-offset:4px;color:var(--mark);font-weight:500}
+
+.check{border-top:1px solid var(--line)}
+.try{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:28px clamp(28px,5vw,80px);margin-top:28px;align-items:start}
+.try .list{display:grid}
+.try .list button{text-align:left;padding:11px 0;border-bottom:1px solid var(--line);color:var(--soft)}
+.try .list button:hover{color:var(--ink)}
+.try .list button[aria-pressed=true]{color:var(--ink);font-weight:700}
+.result{min-height:280px}
+.say{font-size:clamp(28px,3.6vw,46px);line-height:1.14;font-weight:800;letter-spacing:-.02em}
+.say.no{text-decoration:line-through;text-decoration-color:var(--field);text-decoration-thickness:.09em}
+.say mark{background:none;color:inherit;border-bottom:.09em solid currentColor}
+.say mark.bad{border-color:var(--field)}
+.verdict{font-size:20px;font-weight:700;margin:22px 0 4px}
+.result p:last-child{color:var(--soft)}
+
+.voices{background:var(--field);color:#fff}
+.voice{display:grid;grid-template-columns:150px minmax(0,1fr) 170px 170px;gap:8px 24px;align-items:center;padding-block:14px;width:100%;text-align:left}
+.voice svg{width:100%;height:72px;display:block;overflow:visible}
+.voice b{font-size:26px;font-weight:800;letter-spacing:-.02em}
+.voice i{font-style:normal;display:block;font-size:15px;line-height:1.3}
+.voice .big{font-size:24px;font-weight:800}
+.voice path{fill:#fff;transition:fill var(--fast)}.voice:hover path,.voice[aria-pressed=true] path{fill:var(--black)}
+.voices .lead{max-width:62ch;margin-top:14px}
+.voices #list{margin-top:22px}
+
+details{border-top:1px solid var(--line);padding-block:8px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}
+#text{padding:0 0 20px;list-style:none;max-width:72ch}
+#text li{padding:5px 0}#text b{display:inline-block;min-width:5.2em}
+footer{color:var(--soft);font-size:15px;padding-block:28px 48px}footer p{max-width:78ch}
+
+@media(max-width:900px){.moments{grid-template-columns:repeat(2,minmax(0,1fr))}.try{grid-template-columns:minmax(0,1fr)}.result{order:-1;min-height:250px}
+  .voice{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.voice svg{grid-column:1/-1;grid-row:2;height:56px}.voice .hide{display:none}.voice>:last-child{text-align:right}}
+@media(max-width:520px){.moments{grid-template-columns:minmax(0,1fr)}.state{font-size:17px}.facts{gap:8px 22px}.facts dd{font-size:18px}
+  .bar .wrap{min-height:150px}}
+@media(prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<main>
+<div class="stage" id="stage">
+  <canvas id="tape" role="img" aria-label="Moving tape of the call. The caller is drawn above the line, the agent below it."></canvas>
+  <div class="pad"><div class="wrap top"><h1>Mava</h1><p class="state" id="state" role="status">Recorded call</p></div></div>
+  <div class="facts pad" style="padding-inline:max(5vw,16px,calc((100vw - 1240px)/2))"><dl id="facts" style="display:contents"></dl></div>
+</div>
+
+<div class="bar pad"><div class="wrap">
+  <div class="play" id="controls">
+    <button class="main" id="play">Play the call</button>
+    <input type="range" id="seek" min="0" max="100" step="10" value="0" aria-label="Position in the call">
+    <span id="clock">0:00</span>
+    <button class="plain" id="mic">Try your microphone</button>
+  </div>
+  <form class="off" id="decide" onsubmit="return false">
+    <p class="ask" id="ask">Approve a $149.99 refund for order A81?</p>
+    <button class="main" id="yes" type="button">Approve refund</button>
+    <button class="plain" id="no" type="button">Decline</button>
+  </form>
+</div></div>
+<div class="pad"><div class="wrap"><p class="note" id="note">Sample call. The caller is drawn above the line, the agent below it, and what the agent has written but not yet said waits to the right.</p></div></div>
+
+<section class="pad"><div class="wrap">
+  <h2>Four things to listen for</h2>
+  <ol class="moments" id="moments"></ol>
+</div></section>
+
+<section class="pad check"><div class="wrap">
+  <h2>Every sentence needs a fact behind it</h2>
+  <div class="try"><div class="list" id="list-s" role="group" aria-label="Sentences to check"></div><div class="result" id="result" aria-live="polite"></div></div>
+</div></section>
+
+<section class="pad voices"><div class="wrap">
+  <h2>Three voices that run without a graphics card</h2>
+  <p class="lead">All three read the same support sentence. To measure clarity, each voice's clips were transcribed back and compared with the script.</p>
+  <div id="list"></div>
+</div></section>
+
+<section class="pad" style="padding-bottom:0"><div class="wrap">
+  <details><summary>Read the call as text</summary><ol id="text"></ol></details>
+</div></section>
+<footer class="pad"><div class="wrap">
+  <p>The call was produced by running the reference session in blueprint/reference, not drawn by hand. Both voices are synthetic (Kokoro 82M). Voice timings were measured on two CPU cores. The language model is scripted, and its 450 ms to the first word is an assumption.</p>
+</div></footer>
+</main>
+<script src="demo-data.js"></script>
+<script src="console.js"></script>
+</body>
+</html>
