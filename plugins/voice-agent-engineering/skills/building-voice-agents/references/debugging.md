@@ -16,6 +16,13 @@ trace one turn again from the audio.
 | Too often "I can't confirm that" | reasons of held clauses | check too strict, tool returns too little | return more fields, let the model rewrite once, then train a judge |
 | Said something false | which fact it was tied to | stale data, or a gap in the check | add the sentence as a test, then fix its class |
 | Action twice | attempts per idempotency key | a retry or fallback on a write | unknown state, settle with the provider |
+| Calls a person, or another tool, as a way out | the caller's words before each such call | the prompt is the only condition | the condition is code: run the tool only if the caller asked for a person, or said yes to the agent's own offer of one. Otherwise say "I can't answer that myself. Should a colleague help you?" Never "let me check" when nothing is checked |
+| Says a sentence twice | clauses held back earlier in that turn | the second draft starts again from the top | skip what the caller has already heard in this turn |
+| Voice changed after an outage and stays changed | the name under which fixed lines are stored | a stand-in's sound was saved as the chosen voice's | store only what the chosen voice made |
+| Every sentence late while a provider refuses | attempts per sentence | the refusing provider is asked each time | leave it alone for minutes after a refusal, tell the owner who speaks instead and why |
+| Amounts or dates in another language | every clip, transcribed back | the voice was made for another language | write figures as words for that voice |
+| First sound late only for long sentences | first sound for a 5-word and a 15-word sentence | the service makes the whole sentence first | shorter first clause, cut at a comma or before "and" |
+| Long waits only with synthetic test callers | the turn model's score on human recordings | the turn model is unsure about synthetic voices | measure waits with human recordings |
 | Fine in tests, bad in calls | the recordings | clean test audio | add noise, accents, self-corrections |
 
 ## A fallback for every part
@@ -26,7 +33,7 @@ trace one turn again from the audio.
 | Turn model | timing rule alone | a key that means "done" |
 | Recognition | another engine | type it |
 | Language model | second provider, tried only before the first word | prepared answers for the commonest questions |
-| Voice | lighter engine | recorded lines and text on screen |
+| Voice | another engine with the same character, never in the middle of a sentence | recorded lines and text on screen |
 | Check on speech | no judge, so more is held back | read only state lines |
 | Payment | look up before every attempt | task for a person |
 | Everything | informs only, no actions | pass the call to a person, with a summary |

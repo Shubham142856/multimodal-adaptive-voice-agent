@@ -101,17 +101,17 @@ Fixing symptoms one by one would take months and let new ones in. They come from
 
 The design in [02-system-design.md](02-system-design.md) has one rule against each cause.
 
-## What was added in this round
+## What happened since
 
-Nothing in `src/` was changed.
+This report describes the code as it was found. Since then the six problems that allowed refunds or approvals without
+permission (S1 to S6) were fixed in the old server, and a new engine with its own interface was built beside it.
+[Where we are](07-status.md) has the current state.
 
-| Added | What it is | State |
-|---|---|---|
-| `blueprint/audit/` | The 23 probes | Runs |
-| `blueprint/reference/` | Reference code for the new control plane, no dependencies | 187 tests pass on Python 3.12 and 3.13 |
-| `blueprint/console/` | Animated voice console that plays a call produced by the reference code | Works in a browser |
-| `docs/blueprint/` | This report, the design, the research, the plan, the method, the interface design | Written |
-| `plugins/voice-agent-engineering/` | The method as a skill for Claude and other assistants | Written |
-
-What has **not** been done: none of it is connected to `src/`, nothing was tested with a live caller, no hosted model was
-called, and the speech and timing numbers come from a cloud machine limited to two cores, not from your laptop.
+| Added | What it is |
+|---|---|
+| `blueprint/audit/` | The 23 probes |
+| `src/control/` | The control plane: whose turn it is, what may be said, what may be done |
+| `src/live/` | Real calls in the browser: recognisers, models, voices, the call page and the studio |
+| `tests/control/`, `tests/live/` | Their tests |
+| `docs/blueprint/` | This report, the design, the research, the plan, the method, the interface design, the status |
+| `plugins/voice-agent-engineering/` | The method as a skill for Claude and other assistants |

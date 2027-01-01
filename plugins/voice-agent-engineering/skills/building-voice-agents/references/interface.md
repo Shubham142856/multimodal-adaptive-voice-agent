@@ -2,7 +2,7 @@
 
 ## People need three answers
 
-Did it hear me? Is it my turn? Is that true? A glowing ball answers none of them. Show:
+Did it hear me? Is it my turn? Is that true? A glowing shape alone answers none of them. If the design has one, move it with the real sound and put the answers next to it. Show:
 
 - the caller's sound as it arrives, and the words as soon as they are recognised;
 - a state in words: Listening, Checking your order, Speaking, Waiting for a colleague;
@@ -17,6 +17,17 @@ keep the content.
 
 Show the exact amount, order, reason and the last 20 seconds of the call. The button says what it does: "Approve refund".
 Send back the id of the stored proposal and never the arguments.
+
+## Colleagues in a running call
+
+Listen, whisper, take over, hand back. What comes of a whisper passes the same check as everything else: a colleague's hint
+is not proof. Announce the colleague before the line changes, open their microphone first, and give the call back by itself
+when they drop out.
+
+## Facts from the owner
+
+Let owners write what the assistant should know, one fact per sentence. The assistant may quote a whole sentence, and nothing
+that leaves its condition out: "free parking on weekdays" must not become "free parking".
 
 ## Wording
 

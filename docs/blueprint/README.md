@@ -1,11 +1,10 @@
 # MAVA blueprint
 
-A plan for turning this project into a voice agent that real customers can use, with working reference code.
-Nothing in `src/` has been changed.
+A plan for turning this project into a voice agent that real customers can use, and the state of building it.
 
-**In short:** the idea behind MAVA is good, and the parts are mostly well written, but they are not connected and the safety
-promises do not hold yet. For example, one unauthenticated request can refund any amount. 23 such problems can be reproduced
-with one command. The design fixes their five causes, and the plan starts with one week of closing the dangerous ones.
+**In short:** you can talk to the assistant in a browser today, change its voice and its job in the studio, and watch, guide
+or take over a call. The old server had 23 reproducible problems. The six that allowed refunds or approvals without
+permission are fixed, and the new engine was built so that their causes cannot come back.
 
 | Read | If you want to know |
 |---|---|
@@ -15,10 +14,13 @@ with one command. The design fixes their five causes, and the plan starts with o
 | [4. Build plan](04-build-plan.md) | what to do each week, and when a phase is finished |
 | [5. Engineering method](05-engineering-method.md) | how the problems were found and solved, and what to do when something fails |
 | [6. Experience design](06-experience-design.md) | how it looks, moves and speaks |
+| [7. Where we are](07-status.md) | **what runs today, what was measured, and what is still open** |
 
 | Use | What it is |
 |---|---|
-| [`blueprint/`](../../blueprint/README.md) | the voice console, the reference code, and the script that shows today's problems |
+| [`src/live/`](../../src/live/) | the engine with the call page and the studio: `python -m src.live` |
+| [`src/control/`](../../src/control/) | the rules for turns, speech and money, without any model inside |
+| [`blueprint/audit/`](../../blueprint/README.md) | the script that shows the problems of the old server |
 | [`plugins/voice-agent-engineering/`](../../plugins/voice-agent-engineering/README.md) | the method as a skill for Claude and other assistants |
 
-**Start here:** open the console, press Play, and decide on the refund. Then do phase 0 of the build plan.
+**Start here:** follow "Start it" in [Where we are](07-status.md), open the studio, and press "Try a call".

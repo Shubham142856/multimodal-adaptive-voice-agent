@@ -4,6 +4,17 @@ State of knowledge: 1 January 2027. Models change every few weeks, so the last s
 Paper results come from the abstracts on arXiv. Anything marked *own test* was measured for this project, and the code or
 the method is named.
 
+## What was chosen, after testing in real calls
+
+| Job | Default | Stands in | Why |
+|---|---|---|---|
+| Hearing | Parakeet TDT 0.6B v3, int8, on this computer | Whisper large v3 turbo on Groq | nearly as exact, twice as fast, and the voice stays here ([numbers](07-status.md#how-far-is-whisper)) |
+| Thinking | GPT-OSS 20B on Groq | Qwen 3.8 27B on Groq, DeepSeek V4.1 Flash on OpenRouter, then others | first word after 0.2 to 0.6 s |
+| Speaking | Inworld TTS 2 on OpenRouter | Kokoro on OpenRouter, Fish S3, Kokoro on this computer | earliest first sound on short sentences |
+| Local set-up | Ollama and Kokoro on this computer | nothing hosted | a call that is meant to stay on the computer never falls back to a cloud service |
+
+The sections below are the research from before these tests. Where they differ, this table counts.
+
 ## What recent research says
 
 | Finding | Source | What it changes here |

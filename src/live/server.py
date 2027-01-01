@@ -1,4 +1,4 @@
-"""The web server: the call page, the staff page, and one socket for each.
+"""The web server: the call page, the studio, and one socket for each.
 
 It is separate from src/api on purpose and shares no route with it.
 
@@ -6,7 +6,7 @@ Who may connect:
 * Only pages that this server delivered itself. A browser lets every website open
   a socket to 127.0.0.1, so the Origin header is checked; and the Host header, so
   that a foreign name pointing at this computer does not help either.
-* The staff page is open on this computer. As soon as the server listens on the
+* The studio is open on this computer. As soon as the server listens on the
   network it needs LIVE_STAFF_KEY, and refuses to start without one.
 """
 
@@ -54,7 +54,7 @@ class Options:
     def check(self) -> None:
         if self.host not in HERE and len(self.staff_key) < 12:
             raise ValueError("Listening on the network needs LIVE_STAFF_KEY with at least 12 characters, "
-                             "because whoever opens the staff page can approve refunds.")
+                             "because whoever opens the studio can approve refunds.")
 
 
 def create_app(parts: Any, options: Options = Options()) -> FastAPI:
@@ -100,7 +100,7 @@ def create_app(parts: Any, options: Options = Options()) -> FastAPI:
             return PlainTextResponse("Open this page with the staff link that the server printed when it started.", 403)
         return RedirectResponse("/studio/", 303)
 
-    # ── the studio: for colleagues, like the staff page ─────────────────────
+    # ── the studio: for the owner and colleagues ──────────────────────
 
     def colleague(request: Request) -> None:
         if not is_staff(request.cookies.get(COOKIE)):

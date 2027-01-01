@@ -1,196 +1,131 @@
-# Multimodal Adaptive Voice Support Agent
+# Mava, a voice assistant for customer support
 
-[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Architecture](https://img.shields.io/badge/Architecture-Autonomous_Control_Plane-green.svg)](audio.architecture.md)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Local Stack](https://img.shields.io/badge/Stack-100%25_Local_&_Free-purple.svg)](audio.prd.md)
 
-An on-premises, privacy-preserving, multimodal customer support voice agent that moves beyond traditional cascaded pipelines (STT → LLM → TTS) into an **autonomous decision and control architecture**.
+Customers talk to it in the browser. It looks up their order, answers, asks a colleague to approve a refund, and pays it back
+once. You choose its voice and its job in the studio, and you can listen to a call, whisper a hint, or take it over.
 
-The system dynamically balances uncertainty, risk, temporal memory, and computational latency per conversational turn.
+![The studio: a call while it happens](docs/blueprint/images/studio-call.jpg)
 
----
+Two rules decide how it is built:
 
-## 🌟 Key Architecture Pillars
+- **It says only what it can prove.** Every sentence is compared with the facts from your shop before it is spoken. What no
+  fact supports is not said.
+- **It never pays on its own.** A person approves each refund, and it is paid once, even if a connection breaks.
 
-```text
-                             Caller Audio (Streaming)
-                                        │
-                                        ▼
-                      ┌───────────────────────────────────┐
-                      │   VAD + Stateful Streaming ASR    │
-                      │  (Cross-turn context retention)   │
-                      └─────────────────┬─────────────────┘
-                                        │ transcript + token confidence
-                       ┌────────────────┴────────────────┐
-                       ▼                                 ▼
-             ┌───────────────────┐             ┌───────────────────┐
-             │ Semantic Analyzer │             │ Acoustic Analyzer │
-             │  (Novelty score)  │             │ (Pitch/RMS/Rate)  │
-             └─────────┬─────────┘             └─────────┬─────────┘
-                       └────────────────┬────────────────┘
-                                        ▼
-                      ┌───────────────────────────────────┐
-                      │  Uncertainty & Risk Controller    │
-                      │   U_t = f(ASR, Prosody, Memory)   │
-                      └─────────────────┬─────────────────┘
-                                        │
-                 ┌──────────────────────┼──────────────────────┐
-                 ▼                      ▼                      ▼
-         ┌───────────────┐      ┌───────────────┐      ┌───────────────┐
-         │   Fast Path   │      │  Normal Path  │      │   Deep Path   │
-         │  (< 150ms)    │      │  (~ 500ms)    │      │  (> 1200ms)   │
-         │ Cached/Direct │      │  Hybrid RAG   │      │ Extended RAG  │
-         └───────┬───────┘      └───────┬───────┘      └───────┬───────┘
-                 │                      │                      │
-                 │              ┌───────┴───────┐              │
-                 │              ▼               ▼              │
-                 │        ┌───────────┐   ┌───────────┐        │
-                 │        │  Speaker  │   │ Verifier  │        │
-                 │        │  (Filler  │   │ (Policy & │        │
-                 │        │  + Draft) │   │ Memory)   │        │
-                 │        └─────┬─────┘   └─────┬─────┘        │
-                 │              └───────┬───────┘              │
-                 │                      ▼                      │
-                 │            ┌───────────────────┐            │
-                 │            │  Commitment Gate  │            │
-                 │            │  (Risk Hierarchy) │            │
-                 │            └─────────┬─────────┘            │
-                 └──────────────────────┼──────────────────────┘
-                                        │
-                    ┌───────────────────┼───────────────────┐
-                    ▼                   ▼                   ▼
-            ┌───────────────┐   ┌───────────────┐   ┌───────────────┐
-            │ Stream to TTS │   │ Clarification │   │ Human Handoff │
-            └───────┬───────┘   └───────┬───────┘   └───────┬───────┘
-                    └───────────────────┼───────────────────┘
-                                        ▼
-                      ┌───────────────────────────────────┐
-                      │   Outcome Tracker & Event Store   │
-                      │ (Provenance, Variable Decay, Log) │
-                      └───────────────────────────────────┘
-```
+Both are plain code around the language model, so you can change the model without losing them.
 
-1. **Unified Multimodal Uncertainty ($U_t$)**: Fuses ASR confidence, prosodic anomaly, semantic novelty, retrieval entropy, and policy ambiguity into a unified risk tensor.
-2. **Dynamic Compute Budget Router**: Selects Fast Path (<150ms), Normal Path (~500ms), or Deep Path (>1200ms) based on real-time turn uncertainty.
-3. **Temporal & Provenance-Aware Memory**: Distinguishes `user_claim` from `tool_verified` ground truth with outcome-conditioned variable decay ($\lambda$).
-4. **Latency-Hidden Speculative Verification**: Runs background compliance checks concurrently inside conversational filler windows.
-5. **Commitment Safety**: Classifies statements (`INFORMATIONAL`, `RECOMMENDATION`, `ACTIONABLE`, `BINDING`) to intercept unauthorized financial or policy promises.
+## Start
 
----
-
-## 🛠️ Local & Free Technology Stack
-
-| Layer | Technology | Purpose |
-| :--- | :--- | :--- |
-| **Streaming Orchestration** | Pipecat / LiveKit Agents | Audio frame pipeline, VAD, interruption handling |
-| **Streaming ASR** | `faster-whisper` | Stateful cross-turn speech recognition |
-| **Voice Activity Detection** | Silero VAD | Low-latency endpointing and barge-in |
-| **Acoustic Analysis** | `librosa` / `parselmouth` | Pitch ($F_0$), RMS energy, speaking rate anomaly |
-| **Local LLM** | Ollama (`llama3` / `llama3.2`) | Local inference via asynchronous HTTP |
-| **Vector Database** | ChromaDB (`sentence-transformers`) | Semantic retrieval & memory indexing |
-| **Temporal Event DB** | SQLite | Relational event store with provenance tracking |
-| **Speech Synthesis** | Edge TTS (`en-US-AriaNeural`) | Natural neural TTS streaming |
-| **API Framework** | FastAPI | REST endpoints & tool execution server |
-| **Inspection UI** | Streamlit | Real-time debugging and audio inspection |
-
----
-
-## 🚀 Quick Start Guide
-
-### 1. Prerequisites
-
-- Python 3.11+
-- [Ollama](https://ollama.com/) installed and running locally
-- Pull the local model:
-  ```bash
-  ollama pull llama3
-  ```
-
-### 2. Installation
+You need Python 3.12 or later, and about 1 GB for the models that run on your computer.
 
 ```bash
-# Clone repository
 git clone https://github.com/Shubham142856/multimodal-adaptive-voice-agent.git
 cd multimodal-adaptive-voice-agent
+```
 
-# Create virtual environment
+```bash
 python -m venv venv
-# On Windows:
-.\venv\Scripts\activate
-# On Linux/macOS:
-source venv/bin/activate
+```
 
-# Install dependencies
+On Linux and macOS, `source venv/bin/activate`. On Windows, `.\venv\Scripts\activate`. Then:
+
+```bash
+pip install -r requirements-live.txt
+```
+
+```bash
+python -m src.live.fetch
+```
+
+Copy `.env.example` to `.env` and write your `GROQ_API_KEY` and `OPENROUTER_API_KEY` into it. Both have free plans.
+The default voice, Inworld, also needs a little credit at OpenRouter. Without it the next voice speaks, and the studio tells you.
+
+```bash
+python -m src.live
+```
+
+It prints two addresses: the studio for you, and the call page for your customers.
+
+**Without any account** it runs on your computer alone. Install [Ollama](https://ollama.com/) and load a small model. Answers
+then take several seconds on a laptop.
+
+```bash
+ollama pull llama3.2:1b
+```
+
+## What works, and what does not yet
+
+It is a working system for one computer, with a sample shop instead of a real one. It is English only, and it has no phone line.
+[Where we are](docs/blueprint/07-status.md) has the measurements, what real calls taught, and what is open.
+
+Before real customers use it, connect your own shop and payment provider (`src/live/shop.py`), and settle consent for
+recordings. Calls are recorded for the studio. `LIVE_KEEP_CALLS=0` turns that off.
+
+## How it works
+
+```text
+caller's voice ─► speech detector ─► whose turn is it? ─► speech to text ─► language model ◄─► order lookup
+                                          ▲                                       │                  │
+                                          │                                       ▼                  ▼
+caller's speaker ◄──────── voice ◄── is this sentence proven? ◄───────────────────┴─────────── facts, with a source
+                                                                                                     ▲
+                                         colleague approves ─► record of actions ─► payment ─────────┘
+```
+
+| Folder | What is in it |
+|---|---|
+| [`src/control/`](src/control/) | the rules: turns, what may be said, what may be done. No model inside. |
+| [`src/live/`](src/live/) | the engine: speech detector, recognisers, models, voices, sample shop, web server |
+| [`src/live/web/`](src/live/web/) | the call page and the studio |
+| [`docs/blueprint/`](docs/blueprint/README.md) | design, research, plan, method and status |
+| [`plugins/voice-agent-engineering/`](plugins/voice-agent-engineering/README.md) | what this project taught, as a skill for Claude and other assistants |
+| `src/api/` and the rest of `src/` | the older server, see below |
+
+| Job | Default | If it fails |
+|---|---|---|
+| Hearing | Parakeet v3 on your computer, or Whisper large v3 turbo on Groq | the other one |
+| Thinking | GPT-OSS 20B on Groq | Qwen 3.8, DeepSeek V4.1 Flash, and others |
+| Speaking | Inworld TTS 2 on OpenRouter | Kokoro, on OpenRouter or on your computer |
+| End of a turn | Silero and Smart Turn on your computer | a fixed pause |
+
+A part that you choose to run on your computer is never replaced by a hosted one.
+
+## Tests
+
+```bash
+pip install pytest pytest-asyncio
+```
+
+```bash
+pytest tests/live tests/control
+```
+
+They need no keys, no microphone and no models.
+
+## The older server
+
+`src/api/` is the first version of this project: a text and upload API with memory search, an uncertainty score and a
+Streamlit page. Its refund and approval paths are closed to strangers now, but 17 known problems remain, so keep it on your own
+computer. `python blueprint/audit/probes.py` lists them. Its design is in [audio.architecture.md](audio.architecture.md).
+
+```bash
 pip install -r requirements.txt
 ```
 
-### 3. Environment Configuration
-
-Copy `.env.example` to `.env`:
 ```bash
-cp .env.example .env
-```
-*(No paid cloud API keys required — works completely offline!)*
-
-### 4. Running the System
-
-```bash
-# Start FastAPI backend
 python -m src.api.server
+```
 
-# In a separate terminal, launch the Streamlit Dev/Debug UI
+```bash
 streamlit run streamlit_app.py
 ```
 
----
+## Credits
 
-## 🧪 Running Automated Tests
+The studio's interface is "Blue Moon Voice" by Blue Moon Labs. Its light figures are drawn from
+[MakeHuman](http://www.makehumancommunity.org/) models (CC0). The typeface is Anek (SIL Open Font License, in
+[`LICENSE-anek.txt`](src/live/web/studio/fonts/LICENSE-anek.txt)).
 
-```bash
-pytest tests/ -v
-```
-
----
-
-## 📂 Repository Structure
-
-```text
-multimodal-adaptive-voice-agent/
-├── .agents/                      # Workflow specifications & rules
-├── data/                         # Local database & vector store
-├── src/                          # Core Python package
-│   ├── __init__.py
-│   ├── config.py                 # Pydantic Settings configuration
-│   ├── api/                      # FastAPI endpoints & tool handlers
-│   │   ├── __init__.py
-│   │   └── server.py
-│   ├── models/                   # Pydantic data contracts
-│   │   ├── __init__.py
-│   │   └── contracts.py
-│   ├── memory/                   # Temporal event store & SQLite engine
-│   │   ├── __init__.py
-│   │   └── store.py
-│   └── tools/                    # Guarded tool execution registry
-│       ├── __init__.py
-│       └── registry.py
-├── tests/                        # Automated unit & integration tests
-│   ├── __init__.py
-│   ├── test_config.py
-│   ├── test_contracts.py
-│   ├── test_memory_store.py
-│   └── test_tools.py
-├── audio.prd.md                  # Product Requirements Document
-├── audio.architecture.md         # System Architecture & Data Contracts
-├── audio.implementation_plan.md  # 7-Phase Execution Roadmap
-├── audio.project_guidelines.md   # Engineering & Research Invariants
-├── requirements.txt              # Python dependencies
-├── streamlit_app.py              # Streamlit inspection & chat client
-└── README.md
-```
-
----
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+MIT License, see [LICENSE](LICENSE).

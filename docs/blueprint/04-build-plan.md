@@ -4,6 +4,11 @@ The order follows one idea: **stop harm first, then make one thin path work end 
 Each phase ends with something you can show and a check that can fail. Do not start a phase before the check before it passes.
 The week counts assume one person working part-time, and they are estimates.
 
+**State on 1 January 2027.** Phase 0 is done except for running the probes in CI. Phase 1 holds in the new engine; the old
+server still has C4, C5, C6 and S7. Phase 2 runs in the new engine (`src/live`), which replaces `/stream`; its check, a median
+of 1.5 s over 50 turns, is not measured yet. Two steps of phase 5 are already built: a colleague can listen in and take over,
+and the greeting must say that it is automated. Details: [Where we are](07-status.md).
+
 | Phase | Weeks | You can show | Passes when |
 |---|---|---|---|
 | 0. Close the doors | 1 | The unsafe paths are gone | Probes S1–S6 say `fixed` |
@@ -16,19 +21,19 @@ The week counts assume one person working part-time, and they are estimates.
 
 ## Phase 0: close the doors (do this before anything else)
 
-- [ ] `src/mcp/billing_server.py`: make `policy_approved` required and take it from the ledger, never from the request.
-- [ ] Put a login on every route except `/health`. Bind to `127.0.0.1`. Turn debug off by default.
-- [ ] `src/api/server.py`: list allowed origins by name.
-- [ ] `src/agent/orchestrator.py:295`, `:433`: no order number means ask. Delete the `"A81"` defaults.
-- [ ] `src/mcp/client.py:100`: no local fallback for anything that changes data.
-- [ ] Refund tool: check owner, amount and eligibility (`RefundPolicy` shows how).
+- [x] `src/mcp/billing_server.py`: make `policy_approved` required and take it from the ledger, never from the request.
+- [x] Put a login on every route except `/health`. Bind to `127.0.0.1`. Turn debug off by default.
+- [x] `src/api/server.py`: list allowed origins by name.
+- [x] `src/agent/orchestrator.py:295`, `:433`: no order number means ask. Delete the `"A81"` defaults.
+- [x] `src/mcp/client.py:100`: no local fallback for anything that changes data.
+- [x] Refund tool: check owner, amount and eligibility (`RefundPolicy` shows how).
 - [ ] Add the probes to CI, with a list of the ones still allowed to fail. The list may only get shorter.
 
 *If it goes wrong:* if a login breaks the Streamlit page, give the page a service token. Do not open the route again.
 
 ## Phase 1: money is safe
 
-- [ ] Copy `evidence.py`, `actions.py` and `gate.py` with their tests into `src/control/`.
+- [x] Copy `evidence.py`, `actions.py` and `gate.py` with their tests into `src/control/`.
 - [ ] Replace the approval path. The approval screen shows the stored arguments and sends back only the action id.
 - [ ] Use a file database, call `recover()` at start-up, and run `reconcile()` every minute for `unknown` actions.
 - [ ] Route every outgoing sentence through the gate, in text chat too.
@@ -40,11 +45,11 @@ keys, store its transaction reference before you confirm and look it up by order
 ## Phase 2: one real conversation
 
 - [ ] `/stream`: read 16 kHz audio frames from the browser, answer with the messages in `protocol.py`.
-- [ ] Load Silero, Whisper and Kokoro once at start-up. Run each in a worker thread, so that the event loop never blocks.
-- [ ] Connect `Session`. Wrap a streaming hosted model as the `Brain`, with two providers in `FallbackChain`.
-- [ ] Store the sound of fixed lines.
-- [ ] Give the console a live mode: microphone frames out, clips in, a `playback` report every 100 ms.
-- [ ] Use echo cancellation in the browser and headphones for the first tests.
+- [x] Load Silero, Whisper and Kokoro once at start-up. Run each in a worker thread, so that the event loop never blocks.
+- [x] Connect `Session`. Wrap a streaming hosted model as the `Brain`, with two providers in `FallbackChain`.
+- [x] Store the sound of fixed lines.
+- [x] Give the console a live mode: microphone frames out, clips in, a `playback` report every 100 ms.
+- [x] Use echo cancellation in the browser and headphones for the first tests.
 - [ ] Log a `TurnTrace` for every turn. Show median and p95, and the number of turns behind them.
 
 *If it is too slow:* look at `stages()` first. Voice slow: store more lines, cut the first clause at a comma, try Supertonic.
@@ -74,7 +79,7 @@ a higher `overlap_ms`.
 ## Phase 5: pilot
 
 - [ ] Start with information only. Add refunds under a small amount after a week without trouble.
-- [ ] A person can listen in, take over, and switch the agent off with one button.
+- [x] A person can listen in, take over, and switch the agent off with one button.
 - [ ] Greeting discloses the automation. Consent, retention and deletion have been checked by a lawyer.
 - [ ] Daily: read ten calls, chosen at random and not by score.
 - [ ] Write down in advance what stops the pilot: one unauthorised payment, or complaints above a number you choose.

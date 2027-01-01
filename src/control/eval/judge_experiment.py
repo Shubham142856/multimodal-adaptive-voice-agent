@@ -3,7 +3,7 @@
     pip install onnxruntime tokenizers huggingface_hub numpy
     python eval/judge_experiment.py        # downloads two models, about 250 MB
 
-Results and what follows from them: eval/RESULTS.md.
+Results and what follows from them: RESULTS.md next to this file.
 """
 
 import asyncio

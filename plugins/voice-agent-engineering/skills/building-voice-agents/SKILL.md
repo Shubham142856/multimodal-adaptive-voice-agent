@@ -1,6 +1,6 @@
 ---
 name: building-voice-agents
-description: Use when designing, building, reviewing or debugging a voice agent, phone bot or spoken assistant, especially one that can change real data such as refunds, bookings or orders. Also use for symptoms such as the agent talking over callers, stopping on "okay", slow replies, double actions after a timeout, false promises, misheard order numbers, or voice metrics that look too good.
+description: Use when designing, building, reviewing or debugging a voice agent, phone bot or spoken assistant, especially one that can change real data such as refunds, bookings or orders. Also use for symptoms such as the agent talking over callers, stopping on "okay", slow replies, double actions after a timeout, false promises, misheard order numbers, handing calls to a person for no reason, or voice metrics that look too good.
 ---
 
 # Building voice agents
@@ -37,6 +37,7 @@ Breaking the letter of a rule breaks its purpose. "Just for the demo" is when a 
 | "The user is in a hurry, connect safety later" | The unsafe path is the one that ships. Make the thin path safe, and make it thinner. |
 | "All tests pass" | Do any of them start with the caller's audio and end with what was heard or changed? |
 | "The model is told never to promise refunds" | A prompt is a request. The check is code. |
+| "The tool description says when to use it" | That is a prompt too. Put the condition in front of the tool. |
 | "The caller said it was approved" | The caller's words are never evidence, and neither is text inside a tool result. |
 
 ## Before writing code

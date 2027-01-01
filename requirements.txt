@@ -1,7 +1,8 @@
 # ============================================================
-# Audio Customer Support Agent — Requirements
-# Completely free stack: faster-whisper STT + Ollama LLM + Edge TTS
+# Everything: the voice engine (src/live) and the older server (src/api) with its memory search and Streamlit page.
+# For the voice engine alone, requirements-live.txt is enough and much smaller.
 # ============================================================
+-r requirements-live.txt
 
 # ── Core API framework ─────────────────────────────────────────
 fastapi>=0.104.1

@@ -1,9 +1,36 @@
 # 6. Experience design: how it looks, moves and speaks
 
-Open [`blueprint/console/index.html`](../../blueprint/console/index.html) next to this page.
-It is a working prototype: it plays a call that the reference code produced, and you take the staff member's place.
+Start the engine with `python -m src.live` and keep the call page and the studio open next to this page.
 
-## The idea
+There are two interfaces, for two people:
+
+| | For | Shows | Look |
+|---|---|---|---|
+| Call page, `/` | the customer | the conversation as a tape, and the facts behind it | one strong colour, black and white |
+| Studio, `/studio/` | the owner and colleagues | assistants, voices, live calls, refunds to decide, past calls | Blue Moon Voice: a figure of light on a dark ground |
+
+## The studio
+
+The studio uses the uploaded Blue Moon interface. Its figure of light looks like the glowing ball this page warns about, and
+the difference is what moves it:
+
+- The figure follows the loudness of the real voice, about 30 times a second. In silence it only turns slowly.
+- Its shape comes from the measured pitch, pace and clarity of the chosen voice, so two voices never look the same.
+- Hearing, understanding, checking and speaking light up when the engine reports them.
+- Below it stand the words as they are heard, what was done, and every sentence that was held back. A past call also shows how
+  long the caller usually waited.
+
+When you extend it, keep that rule: **nothing claims to happen that the engine did not report.** If there is no event for an idea,
+add the event first.
+
+| Situation | What the studio does |
+|---|---|
+| a refund waits | asks at the bottom of every screen, with the order, and two buttons: "Pay back $149.99" and "Decline" |
+| a voice refuses | says which one, why, and who speaks instead |
+| no microphone | offers typing, in the same call |
+| no 3D graphics, or reduced motion | a flat picture without animation, and everything else as usual |
+
+## The call page: the idea
 
 Most voice interfaces show a glowing ball. It says "something is happening", and nothing else. The questions people really
 have are: *did it hear me, is it my turn, and is what it says true?* So the interface is a **tape**: the conversation itself,
@@ -22,6 +49,8 @@ moving past a line that means "now".
 
 Nothing on it is decoration. If an event does not exist in `protocol.py`, it is not drawn.
 
+![A refund waits for a decision in the studio](images/studio-call.jpg)
+
 ## Look
 
 - **Colour:** one strong field (`#d83814`), black, white. Black is the caller and white is the agent, everywhere.
@@ -29,7 +58,7 @@ Nothing on it is decoration. If an event does not exist in `protocol.py`, it is 
 - **Type:** Schibsted Grotesk in few sizes, heavy for what was said and for facts, regular for everything else.
 - **Layout:** full width. Lists are separated by space and single lines, without boxes around them.
 - **Avoid:** glowing balls, purple or cyan on black, glass panels, rows of cards with icons, invented statistics.
-  These are what make a page look generated. `stitch_frontend.html` has several of them and should be retired.
+  These are what make a page look generated. `stitch_frontend.html`, the page of the older server, has several of them.
 
 ## Motion
 
@@ -46,11 +75,13 @@ The tape is drawn from a single time value, so dragging the slider, pausing and 
 sound and image cannot drift apart. With "reduce motion" switched on, transitions are off and the string stays straight.
 The tape still advances during playback, because it is the content.
 
-## Screens to build
+## Screens
+
+Live call, staff view and call review exist. Health does not.
 
 1. **Live call** (phase 2): the tape with microphone frames instead of the recording. Controls: end call, mute, speak to a person.
 2. **Staff view** (phase 1): a queue of proposals, oldest first. Each shows the exact amount, the order, the reason, and the
-   last 20 seconds of tape. Buttons say what they do: "Approve refund", "Decline". No dialog that asks "Are you sure?",
+   last 20 seconds of tape. Buttons say what they do: "Pay back $149.99", "Decline". No dialog that asks "Are you sure?",
    because the screen already is that question.
 3. **Call review** (phase 3): the tape with a mark wherever a clause was replaced, a nod was released, or the wait passed 2 s.
    Labelling happens here, with one key for each answer.

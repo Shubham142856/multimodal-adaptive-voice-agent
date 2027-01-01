@@ -41,7 +41,7 @@ yours and decide whether the system can be trusted: **turn machine, evidence, co
 They are plain code with no model inside. That is why they will still be valid when every model named in this document has
 been replaced. This is the answer to "solid for a year": put the year of work into the parts that do not expire.
 
-| Part | File in `blueprint/reference/voicecore/` | Replaces in `src/` |
+| Part | File in `src/control/` | Replaces in the old server |
 |---|---|---|
 | Turn machine | `turns.py` | `audio/vad.py`, parts of `audio/streaming_orchestrator.py` |
 | Heard ledger | `heard.py` | nothing today |

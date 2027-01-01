@@ -36,9 +36,14 @@ The skill is ordinary Markdown in the open [Agent Skills](https://agentskills.io
 
 ## Is it any good?
 
-**Not tested yet.** The rules answer failures that were reproduced in this repository, but nobody has measured whether an
-assistant works better with the skill than without it. Five test cases are ready in `evals/`. Each tempts the assistant into
-one of those mistakes, and the last one checks that the skill stays out of the way when it does not apply.
+**Barely tested.** The rules answer failures that were reproduced in this repository. Only one piece of advice was compared with
+and without the skill, with GPT-OSS 120B: "our agent calls a person whenever it does not know something". Three answers without
+the skill: two put the condition into code, one only changed the prompt, and two let the agent say "let me check" although
+nothing is checked. Four answers with it: all four put the condition into code, and none said "let me check". One of them
+invented a fact about the practice. That is a hint and not a proof.
+
+Six test cases are ready in `evals/`. Five tempt the assistant into a mistake, and one checks that the skill stays out of the way
+when it does not apply.
 
 ```bash
 claude plugin eval plugins/voice-agent-engineering

@@ -1,0 +1,11 @@
+# The voice engine in src/live, without the packages of the older server. Python 3.12 or later.
+fastapi>=0.115
+uvicorn[standard]>=0.30
+httpx>=0.27
+python-dotenv>=1.0
+numpy>=1.26
+soxr>=0.5                   # sample rates
+onnxruntime>=1.20           # turn detector, recogniser, voice
+onnx-asr>=0.7               # Parakeet
+kokoro-onnx>=0.4.9          # the voice on this computer
+faster-whisper>=1.1         # brings the speech detector, and Whisper as a choice
