@@ -24,3 +24,9 @@ def test_everything_that_is_imported_exists(file):
         for name in names.split(","):
             name = name.split(" as ")[0].strip()
             assert re.search(rf"export (?:async )?(?:const|let|function\*?|class) {re.escape(name)}\b|export const [^;]*\b{re.escape(name)} = ", other, re.S), f"{where} has no {name}"
+
+
+def test_the_settings_template_can_be_copied_as_it_is():
+    """An empty value followed by a comment on the same line is read as the comment, by Docker and others."""
+    for line in (Path(__file__).parents[2] / ".env.example").read_text(encoding="utf-8").splitlines():
+        assert not re.match(r"\w+=\s*#", line), line

@@ -159,3 +159,26 @@ async def test_calls_share_what_is_known_about_a_voice_and_somebody_is_told():
     for _ in range(2):
         await all_of(Voices({"hosted": broke, "here": Tone()}, rests=rests, tell=lambda name, problem: told.append((name, str(problem or "")))))
     assert broke.calls == 1 and told == [("hosted", "hosted: refused 402 no credit"), ("here", ""), ("here", "")]
+
+
+def test_a_sentence_without_a_comma_is_cut_before_a_date_or_a_thing():
+    assert breaths("Order K, one hundred was delivered on the twenty-eighth of December.") == ["Order K, one hundred was delivered,", "on the twenty-eighth of December."]
+    assert breaths("I've asked a colleague to approve the refund for the wireless headphones.")[-1] == "for the wireless headphones."
+    assert breaths("Your steel bottle is on the way.") == ["Your steel bottle is on the way."]                  # "is, on the way" is no speech
+
+
+def test_no_cut_tears_a_hole_into_a_sentence():
+    """The next piece has to be ready before the one before it has been heard."""
+    from src.live.voices import holes
+    for text in ("Yes, and the payment for the noise cancelling wireless headphones that you bought last week went through without any trouble at all.",
+                 "The payment for the wireless headphones went through, but the order still shows as unpaid, and a colleague has been asked to look at it on the fifth of January."):
+        assert holes(breaths(text)) == 0, breaths(text)
+
+
+def test_an_amount_is_never_split():
+    t = "The cotton saree cost two thousand four hundred and ninety-nine rupees."
+    assert breaths(t) == [t]
+
+
+def test_a_short_sentence_goes_ahead_of_the_next():
+    assert breaths("Thank you, Asha. What can I do for you?") == ["Thank you, Asha.", "What can I do for you?"]

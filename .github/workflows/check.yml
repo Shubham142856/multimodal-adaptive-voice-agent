@@ -1,0 +1,66 @@
+name: check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  voice-engine:
+    name: Voice engine (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: rules and maths
+            run: python -m pytest -q tests/control tests/maths
+          - part: calls and studio
+            run: python -m pytest -q tests/live tests/quality
+          - part: kept calls
+            run: python -m src.quality
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements-live.txt
+      - run: pip install -r requirements-live.txt pytest pytest-asyncio
+      - run: ${{ matrix.run }}
+
+  older-server:
+    name: Older server
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -r requirements.txt pytest pytest-asyncio
+      - run: python -m pytest -q tests --ignore tests/control --ignore tests/maths --ignore tests/live --ignore tests/quality
+
+  server-image:
+    name: Server image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f deploy/Dockerfile -t mava .
+      - name: It refuses to start without a staff key, and answers with one
+        run: |
+          ! docker run --rm mava
+          docker run -d --name mava -p 8100:8100 -e LIVE_STAFF_KEY=only-for-this-check mava
+          for i in $(seq 40); do curl -sf http://127.0.0.1:8100/api/health && exit 0; sleep 1; done
+          docker logs mava; exit 1

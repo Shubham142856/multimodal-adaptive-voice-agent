@@ -1,0 +1,9 @@
+*
+!requirements-live.txt
+!src/control
+!src/live
+!src/maths
+!src/quality
+!src/__init__.py
+!examples
+**/__pycache__

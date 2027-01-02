@@ -20,8 +20,8 @@ from src.control.providers import FallbackChain
 
 from . import fetch
 from .assistants import MAVA, VOICE, sentences
-from .brain import MINDS, mind, thinker
-from .call import BACK, GOODBYE, OFFER, PERSON, PHOTO, STILL_THERE, WAITING
+from .brain import FROM_ACCOUNT, MINDS, NEED_NUMBER, mind, thinker
+from .call import BACK, CODE_ENOUGH, CODE_SENT, CODE_SHORT, CODE_WRONG, GOODBYE, OFFER, PERSON, PHOTO, SHOP_DOWN, STILL_THERE, WAITING
 from .ears import GroqWhisper, Listeners, NoOpinion, SpeechDetector, TurnEnd, parakeet, whisper
 from .hindi import FIXED, Hindi
 from .voices import HostedVoice, KokoroVoice, StoredLines, Voices
@@ -197,9 +197,11 @@ class Parts:
         from src.control.session import ASKED, MOMENT, THROUGH, TROUBLE
         a, name = assistant or MAVA, choice
         lines = [BACK.format(a["name"]), THROUGH, TROUBLE, MOMENT, ASKED, *ENGLISH.state_lines.values(), STILL_THERE, GOODBYE, PERSON, OFFER, WAITING, PHOTO]
+        late = [NEED_NUMBER, FROM_ACCOUNT, CODE_SENT, CODE_WRONG, CODE_SHORT, CODE_ENOUGH, SHOP_DOWN]        # kept when they are first needed
+        first = [a["greet"], *([a["must_know"]] if a.get("must_know") else [])]
         if a.get("lang") == "hi":
             hi, c = Hindi(), a["c"]
-            heard = [a["greet"], *a["knows_hi"].splitlines(), *FIXED, *(said.text for x in lines if (said := hi.say(x, [], EvidenceSet())))]
+            heard = [*first, *a["knows_hi"].splitlines(), *FIXED, *(said.text for x in [*lines, *late] if (said := hi.say(x, [], EvidenceSet())))]
             voice = self._load("kokoro").like(VOICE[a["base"]], c["pace"], c["pitch"]).in_hindi()
             return StoredLines(Voices({"kokoro": voice}, rests=self._rests, tell=self._heard_of), self._data / "lines",
                                f"kokoro-hi|{VOICE[a['base']]}|{c['pace']}|{c['pitch']}", [hi.spoken(x) for x in heard], most=12)
@@ -211,7 +213,7 @@ class Parts:
                     line_up[i] = line_up[i].like(there, c["pace"], c["pitch"])
             name = f"{choice}|{own}|{c['pace']}|{c['pitch']}"
         return StoredLines(Voices(line_up, rests=self._rests, tell=self._heard_of), self._data / "lines", name,
-                           [a["greet"], *lines, *sentences(a["knows"])], most=1 + len(lines))
+                           [*first, *lines, *late, *sentences(a["knows"])], most=len(first) + len(lines))
 
     async def prepare(self, choice: dict[str, str]) -> None:
         """Load in a thread, so that other calls keep running."""

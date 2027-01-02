@@ -131,7 +131,7 @@ class Session:
                  draft_from: float = 0.0, partial_every_ms: int | None = None,
                  anticipate: Callable[[str], "list[Call | Message]"] = lambda text: [], bridge_after_ms: int | None = None,
                  notices: dict[str, tuple[Any, ...]] | None = None, opening: str = OPENING,
-                 dead_end: str | Callable[[], str] = "", settle_ms: int = 0, tongue: Any = None) -> None:
+                 dead_end: str | Callable[[], str] = "", settle_ms: int = 0, tongue: Any = None, must_know: str = "") -> None:
         """draft_from: how finished a pause must sound (0 to 1) before a model call is spent on a draft.
         partial_every_ms: show the caller their words while they speak; costs one transcription each time.
         anticipate: lookups that the caller's words already call for. Done before the model is asked, they save a round trip.
@@ -139,6 +139,7 @@ class Session:
         tongue: says proven English in another language (``say(text, claims, evidence)``, None if it has no words for it),
             tells the model what to change (``advice(clause)``, empty for the usual advice) and
             writes out what the voice has to read (``spoken(text)``). Everything else here, the history too, stays English.
+        must_know: said before the first answer if the caller talked over the opening, which is then not repeated.
         dead_end: what to offer when nothing of a reply could be said.
         settle_ms: an action is requested at the earliest this long after the caller's last sound. They may go on: "no, wait".
         bridge_after_ms: say "One moment." when nothing was ready this long after the caller finished.
@@ -153,6 +154,7 @@ class Session:
         self._send_audio, self._draft_from, self._partial_every = send_audio, draft_from, partial_every_ms
         self._anticipate, self._bridge_after, self._notices = anticipate, bridge_after_ms, notices or {}
         self._opening, self._dead_end, self._settle = opening, dead_end, settle_ms
+        self._must_know, self._owed = must_know, ""            # owed: not heard yet, to be said with the next answer
         self._tongue, self._spoken = tongue, tongue.spoken if tongue else speakable
         self.pauses: list[tuple[float | None, float, bool]] = []          # score, length, was it the end? To learn from
         self._heard = HeardLedger()
@@ -360,6 +362,8 @@ class Session:
         self._machine.agent_stopped()
         heard = self._heard.heard_text(t.id)
         missed = [x for cid, x in t.planned.items() if not self._heard.was_heard(t.id, cid)]
+        if t.line == self._opening and missed or self._must_know in missed:
+            self._owed = self._must_know
         if heard:
             self.history.append(Message("agent", heard))
         if missed:
@@ -369,6 +373,9 @@ class Session:
 
     def _withdraw(self, t: _Turn) -> None:
         """Nothing of this reply was audible yet, so the caller's next words belong to the same turn."""
+        if t.line == self._opening:
+            self._owed = self._must_know           # a greeting belongs to the beginning
+            return
         if t.line is not None:
             self._news.insert(0, t.line)
             return
@@ -491,6 +498,9 @@ class Session:
         voice = asyncio.ensure_future(self._voice_clauses(t))
         try:
             try:
+                if self._owed and t.line is None:
+                    await self._speak(t, self._owed, fixed=True)
+                    self._publish(t, lambda: setattr(self, "_owed", ""))
                 await work
             finally:
                 t.queue.put_nowait(None)

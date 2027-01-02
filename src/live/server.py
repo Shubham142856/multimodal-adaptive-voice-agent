@@ -7,7 +7,8 @@ Who may connect:
   a socket to 127.0.0.1, so the Origin header is checked; and the Host header, so
   that a foreign name pointing at this computer does not help either.
 * The studio is open on this computer. As soon as the server listens on the
-  network it needs LIVE_STAFF_KEY, and refuses to start without one.
+  network, or has a public name, it needs LIVE_STAFF_KEY and refuses to start without one.
+* The phone company, if there is one: see phone.py.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 from fastapi import Body, Depends, FastAPI, Header, HTTPException, Query, Request, WebSocket
 from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
@@ -31,6 +32,7 @@ from .assistants import Assistants, MEASURED, SPEAK_HINDI, VOICES, checked
 from .call import Desk, LiveCall, busy
 from .numbers import DAYS, Numbers, example, example_state
 from .patience import Patience
+from .phone import BUSY, PhoneLine, Tickets, answer, on_the_phone, signature, start_of
 from .receipt import LARGEST, Receipts, clean_jpeg, show
 from .record import Shelf
 from .identity import Links
@@ -59,14 +61,20 @@ class Options:
     receipts: int = 30                   # days for which a caller's receipt and photos are kept; 0: until the server stops
 
     link_key: str = ""                   # shared with the shop, which signs its customers' links with it
+    phone_token: str = ""                # of the phone company; without it there is no phone
+    phone_url: str = ""                  # https address under which the phone company reaches this server
     retry_s: tuple[float, ...] = (5, 30, 120, 600)          # when to ask again about a payment that got no answer
 
     def check(self, shop: Store | None = None) -> None:
         Links(self.link_key)
         if shop and not shop.sample and not self.link_key and not shop.sends_codes:
             raise ValueError("A connected shop needs LIVE_LINK_KEY, or nobody can prove whose orders they ask about.")
-        if self.host not in HERE and len(self.staff_key) < 12:
-            raise ValueError("Listening on the network needs LIVE_STAFF_KEY with at least 12 characters, "
+        if self.phone_token and not self.phone_url:
+            raise ValueError("Phone calls need LIVE_PHONE_URL, the address under which the phone company reaches this server.")
+        if self.phone_token and (urlsplit(self.phone_url).scheme != "https" or not urlsplit(self.phone_url).hostname):
+            raise ValueError("LIVE_PHONE_URL has to begin with https://, because calls travel over it.")
+        if (self.host not in HERE or self.names or self.phone_token) and len(self.staff_key) < 12:
+            raise ValueError("Being reached from the network needs LIVE_STAFF_KEY with at least 12 characters, "
                              "because whoever opens the studio can approve refunds.")
 
 
@@ -93,6 +101,8 @@ def create_app(parts: Any, options: Options = Options(), shop: Store | None = No
         await app.state.desk.start()
         if hasattr(parts, "warm_up"):
             await parts.warm_up()
+        if options.phone_token:
+            app.state.desk.later(all_ready())
         yield
         app.state.desk.close()
         ledger.close()
@@ -100,7 +110,8 @@ def create_app(parts: Any, options: Options = Options(), shop: Store | None = No
         app.state.desk.receipts.close()
 
     app = FastAPI(title="Mava live", lifespan=life, docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "[::1]", *options.names])
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "[::1]", *options.names, *([urlsplit(options.phone_url).hostname] if options.phone_token else [])])
+    tickets = Tickets()
 
     @app.middleware("http")
     async def headers(request: Request, go: Any) -> Response:
@@ -122,6 +133,10 @@ def create_app(parts: Any, options: Options = Options(), shop: Store | None = No
         return {"assistant": {**{k: a[k] for k in ("id", "name", "business", "base", "col", "c")}, "v": MEASURED[a["base"]]},
                 "orders": shop.orders_of(who) if a["orders"] else [], "records": options.keep > 0, "lang": a["lang"], **(now := parts.setup()),
                 "typing_only": now.get("typing_only", False) if a["lang"] == "en" else not parts.hears_hindi()}
+
+    @app.get("/api/health")
+    async def health() -> dict[str, bool]:
+        return {"ok": True}
 
     @app.post("/api/photo")
     async def photo(request: Request, x_call_key: str = Header("")) -> dict[str, Any]:
@@ -255,6 +270,64 @@ def create_app(parts: Any, options: Options = Options(), shop: Store | None = No
         app.state.desk.changed()                       # the studio may have to say that another voice spoke
         return Response(pcm, media_type="application/octet-stream")
 
+    def models(wish: dict[str, Any]) -> dict[str, str]:
+        known = parts.setup()
+        return {k: wish.get(k) if any(o["id"] == wish.get(k) and o["ready"] for o in known[k]) else known["defaults"][k]
+                for k in ("hears", "thinks", "speaks")}
+
+    # ── the phone ─────────────────────────────────────────────────────
+
+    def by_phone(to: str) -> dict[str, Any]:
+        return on_the_phone(team.get(to) or team.get("mava"), options.keep > 0)
+
+    async def ready(to: str) -> None:
+        """Voice the greeting before anybody waits for it. It is kept, so this happens once for each greeting."""
+        a = by_phone(to)
+        if hasattr(voice := parts.voice(parts.speaks_for(a), a), "prepare"):
+            try:
+                await voice.prepare()
+            except Exception as e:
+                print(f"The greeting of {a['name']} could not be voiced in advance: {e}")
+
+    async def all_ready() -> None:
+        for a in team.all():
+            await ready(a["id"])
+
+    @app.post("/phone/call")
+    async def rings(request: Request, to: str = "") -> Response:
+        if not options.phone_token:
+            raise HTTPException(404)
+        here = options.phone_url.rstrip("/") + request.url.path + (f"?{request.url.query}" if request.url.query else "")
+        body = (await request.body())[:20_000].decode("utf-8", "replace")
+        good = signature(options.phone_token, here, dict(parse_qsl(body, keep_blank_values=True)))
+        if not hmac.compare_digest(good.encode(), request.headers.get("x-twilio-signature", "").encode()):
+            raise HTTPException(403)
+        app.state.desk.later(ready(to))                    # while it rings
+        full = len(app.state.desk.calls) >= options.lines or parts.setup().get("cannot")
+        return Response(BUSY if full else answer("wss" + options.phone_url.rstrip("/").removeprefix("https") + "/phone/line", tickets.new(to)),
+                        media_type="text/xml")
+
+    @app.websocket("/phone/line")
+    async def phone(ws: WebSocket) -> None:
+        if not options.phone_token:
+            await ws.close(1008)
+            return
+        await ws.accept()
+        desk: Desk = app.state.desk
+        try:
+            start = await start_of(ws) or {}
+            to = tickets.take((start.get("customParameters") or {}).get("ticket"))
+            if to is None or len(desk.calls) >= options.lines:
+                await ws.close(1008)
+                return
+            chosen = by_phone(to)
+            async with PhoneLine(ws, str(start.get("streamSid", ""))) as line:
+                await LiveCall(line, desk, parts, models({**chosen, "speaks": parts.speaks_for(chosen)}), await caller(None), options.quiet_s,
+                               assistant=chosen).run()
+            await ws.close()
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+
     @app.websocket("/ws/call")
     async def call(ws: WebSocket) -> None:
         if not same_site(ws):
@@ -270,11 +343,8 @@ def create_app(parts: Any, options: Options = Options(), shop: Store | None = No
                 await busy(ws)
                 await ws.close()
             else:
-                known, default = parts.setup(), parts.setup()["defaults"]
                 chosen = team.get(first.get("assistant"))
-                wish = {**chosen, "speaks": parts.speaks_for(chosen)} if chosen else first
-                choice = {k: wish.get(k) if any(o["id"] == wish.get(k) and o["ready"] for o in known[k]) else default[k]
-                          for k in ("hears", "thinks", "speaks")}
+                choice = models({**chosen, "speaks": parts.speaks_for(chosen)} if chosen else first)
                 await LiveCall(ws, desk, parts, choice, await caller(first.get("who")), options.quiet_s, assistant=chosen or team.get("mava")).run()
                 await ws.close()
         except (WebSocketDisconnect, RuntimeError, KeyError):

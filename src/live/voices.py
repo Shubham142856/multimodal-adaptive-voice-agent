@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import hashlib
+import os
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -19,20 +20,53 @@ from src.control.providers import ProviderError
 from .hindi import breaths as hindi_breaths
 
 RATE = 24000
-_pool = ThreadPoolExecutor(1, thread_name_prefix="voice")
+_pool = ThreadPoolExecutor(max(1, (os.cpu_count() or 4) // 4), thread_name_prefix="voice")      # each uses two threads; the rest is for hearing
+
+
+# The voice on this computer, measured with two threads: a fixed part, and a part that grows with the length of the sound.
+_FIXED_MS, _PER_MS = 210, 0.42
+_length = lambda text: 336 + 43 * len(text)                       # of the sound, from the letters
+_BREATH_MS = 100
+
+
+def _plan(parts: list[str]) -> tuple[float, float]:
+    """Milliseconds until the first sound, and of silence inside the sentence because a piece was not ready."""
+    ready = end = first = holes = 0.0
+    for i, part in enumerate(parts):
+        ready += _FIXED_MS + _PER_MS * _length(part)
+        if i == 0:
+            first = end = ready
+        else:
+            holes += max(0, ready - end - _BREATH_MS)
+            end = max(end + _BREATH_MS, ready)
+        end += _length(part)
+    return first, holes
+
+
+def holes(parts: list[str]) -> float:
+    return _plan(parts)[1]
 
 
 def breaths(text: str, first: int = 24, rest: int = 12) -> list[str]:
-    """Cut where a speaker would breathe. Never inside an order number that is being spelled.
+    """Cut where a speaker would breathe, so that the first sound comes early. Never inside an order number that is being spelled.
 
-    Before "and" a comma is added, so that the voice stays up and does not sound finished."""
-    out, start = [], 0
-    for m in re.finditer(r"(\w+)(?:[,;:]\s+|\s+(?=(?:and|but|or|so|because)\s))", text):
-        if len(m[1]) > 1 and m.end() - start >= first and len(text) - m.end() >= rest:
-            part = text[start:m.end()].strip()
-            out.append(part if part[-1] in ",;:" else part + ",")
-            start = m.end()
-    return [*out, text[start:]]
+    After a comma and before "and" is a good place, before "on the fifth" a possible one. Of all sets of places, the one is taken
+    whose first piece is ready soonest, without a hole before the next. At a cut a comma is added, so that the voice stays up
+    and does not sound finished."""
+    good = [m.end() for m in re.finditer(r"(\w+)(?:[,;:]\s+|\s+(?=(?:and|but|or|so|because)\s))", text) if len(m[1]) > 1 and m[1] not in ("hundred", "thousand", "million")]
+    possible = [m.end() for m in re.finditer(r"\b(?!(?:is|are|was|were|be|been|it|not|only|and|or|but)\b)\w{3,}\s+(?=(?:on|by|for|from|until|within) (?:the|\d))", text)]
+    ends = [m.end() for m in re.finditer(r"\w{3,}[.!?]\s+", text) if m.end() >= rest]
+    places = sorted({*ends, *(p for p in (*good, *possible) if p >= first and len(text) - p >= rest)})[:8]
+    best, least = [text], float("inf")
+    for choice in range(1 << len(places)):
+        cuts = [0, *(p for i, p in enumerate(places) if choice >> i & 1), len(text)]
+        parts = [text[a:b].strip() for a, b in zip(cuts, cuts[1:])]
+        if any(len(x) < rest for x in parts):
+            continue
+        wait, hole = _plan(parts)
+        if (cost := wait + 3 * hole + sum(20 if c in good or c in ends else 150 for c in cuts[1:-1])) < least:
+            best, least = parts, cost
+    return [x if x[-1] in ",;:.!?" or i == len(best) - 1 else x + "," for i, x in enumerate(best)]
 
 
 _ONES = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen "

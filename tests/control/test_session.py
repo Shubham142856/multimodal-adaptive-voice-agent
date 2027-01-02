@@ -579,3 +579,23 @@ def test_a_refund_after_the_deadline_is_answered_with_the_deadline():
     sc = scene(brain, lines=[Line("Can I still send it back?", 1200)])
     sc.orders["A81"]["days_since_delivery"] = 58
     assert said(run(sc))[1:] == ["It's too late for a refund, because the return window has closed."]
+
+
+KNOW = "I'm an automated assistant, and this call is recorded."
+
+
+def test_a_greeting_that_was_talked_over_does_not_come_back_but_what_must_be_known_is_said():
+    for how in ({"lines": (Line("I paid for order A81 but it says unpaid.", 2400, after_ms=900),)},                  # into the greeting
+                {"typed": [(100, "I paid for order A81 but it says unpaid.")], "lines": ()}):                       # before it could be heard
+        r = run(scene(must_know=KNOW, **how))
+        assert said(r)[-3:] == [KNOW, "Okay, let me pull up that order.", "The payment of $149.99 went through, but the order still shows as unpaid."]
+        assert len([t for t in said(r) if t.startswith("Hi")]) <= 1
+
+
+def test_a_greeting_that_was_heard_says_all_there_is_to_know():
+    assert KNOW not in said(run(scene(must_know=KNOW)))
+
+
+def test_what_must_be_known_is_said_again_if_it_was_talked_over_too():
+    r = run(scene(must_know=KNOW, lines=(Line("I paid for order A81 but it says unpaid.", 2400, after_ms=900), Line("Hello? Order A81, please, now.", 1500, over_agent_ms=300))))
+    assert said(r).count(KNOW) == 2

@@ -310,7 +310,7 @@ class LiveCall:
             ledger=self._desk.ledger, send=self._event, send_audio=self._audio, draft_from=0.1,
             anticipate=heard, dead_end=lambda: WAITING if self.wants_person else first if me["orders"] and not self._customer else OFFER, settle_ms=900, bridge_after_ms=1300,
             notices={"get_person": (self._want_person, PERSON, lambda text, before: self.wants_person or wants_person(text, before), OFFER),
-                     **({} if self._customer or not me["orders"] else {"send_code": (send_code, CODE_SENT), "check_code": (check_code, CODE_WRONG)})}, opening=me["greet"],
+                     **({} if self._customer or not me["orders"] else {"send_code": (send_code, CODE_SENT), "check_code": (check_code, CODE_WRONG)})}, opening=me["greet"], must_know=me.get("must_know", ""),
             partial_every_ms=None if hindi else getattr(p, "partial_every_ms", lambda hears: None)(c["hears"]))
         account()
         s.evidence.know("business", sentences(me["knows"]) + ([] if self._customer or not me["orders"] else [first]))
