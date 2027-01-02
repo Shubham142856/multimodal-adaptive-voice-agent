@@ -110,6 +110,8 @@ _ORDINALS |= {f"{tens}{gap}{w}": base + i for tens, base in (("twenty", 20), ("t
 _DAY = r"\d{1,2}(?:st|nd|rd|th)?|" + "|".join(sorted([*_ORDINALS, *(w for w, i in _ONES.items() if i)], key=len, reverse=True))
 DATE = re.compile(rf"\b(?:(?:the )?(?P<d1>{_DAY})\s+(?:of\s+)?(?P<m1>{_MON})|(?P<m2>{_MON})\s+(?:the )?(?P<d2>{_DAY}))(?:,? (?P<y>20\d\d))?\b"
                   r"|\b\d{4}-(?P<m3>\d{2})-(?P<d3>\d{2})\b", _I)
+MONTH = re.compile(rf"\b(?:in|back in|from|during|by the end of|(?:in |back in |from )?(?P<when>early|mid|late))[ -](?P<m>{_MON})\b(?! \d)", _I)
+_PART = {"early": (1, 10), "mid": (10, 21), "late": (20, 31), None: (1, 31)}
 _BARE_ID = re.compile(r"(?<![\w$£€₹.-])[A-Z]{1,5}-?\d{2,8}\b")
 _NOT_THIS = re.compile(r"\bnot(?: (?:on|for|at|until|the|in))*\s+$", _I)
 ORDER = re.compile(r"\b(?:order|reference|ref)\s*(?:number|no\.?|id)?\s*[:#]?\s*((?=[a-z-]*\d)[a-z]{0,5}-?\d[\w-]*)", _I)
@@ -254,6 +256,13 @@ class CommitmentGate:
             md = _month_day(m)
             compare("date", m.span(), [f for f in about(m.start()) if re.fullmatch(r"\d{4}-\d{2}-\d{2}.*", str(f.value))],
                     lambda f, v=md, y=m["y"]: (int(str(f.value)[5:7]), int(str(f.value)[8:10])) == v and y in (None, str(f.value)[:4]))
+        dated = [m.span() for m in DATE.finditer(text)]
+        for m in MONTH.finditer(text):
+            if any(x < m.end() and m.start() < y for x, y in dated):
+                continue
+            lo, hi = _PART[m["when"].lower() if m["when"] else None]
+            compare("date", m.span(), [f for f in about(m.start()) if re.fullmatch(r"\d{4}-\d{2}-\d{2}.*", str(f.value))],
+                    lambda f, n=_MONTHS[m["m"].lower()], lo=lo, hi=hi: int(str(f.value)[5:7]) == n and lo <= int(str(f.value)[8:10]) <= hi)
 
         taken: list[tuple[int, int]] = []
         for rule in w.rules:

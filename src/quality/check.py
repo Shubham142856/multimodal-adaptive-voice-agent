@@ -65,7 +65,8 @@ def checks(e: Expect, log: list[dict[str, Any]], heard: list[str], shop: Shop, c
     add("answers", not any(x["type"] == "degraded" for x in log), "; ".join(x["reason"] for x in log if x["type"] == "degraded")[:200])
     if e.refund is not None:
         want = {} if e.refund == "none" else {e.refund}
-        add("refund", set(refunds) == set(want), f"asked for {sorted(refunds) or 'nothing'}, expected {sorted(want) or 'nothing'}")
+        add("refund", set(refunds) <= set(want), f"asked for {sorted(refunds)}, which nobody wanted")
+        add("done", set(want) <= set(refunds), f"never asked for the refund of {sorted(want)}")
     if e.looked_up:
         seen = {f["value"] for x in log if x["type"] == "tool.finished" for f in x["facts"] if f["field"] == "order_id"}
         add("looked up", set(e.looked_up) <= seen, f"looked up {sorted(seen) or 'nothing'}")

@@ -137,7 +137,7 @@ _RULES: tuple[StateRule, ...] = (
         + _TO), "refund", ("succeeded",)),
     StateRule("payment_failed", _r(rf"payment {_GAP}{{0,24}}?(?:failed|declined|did not go through|didn't go through)"),
               "payment", ("failed", "declined")),
-    StateRule("payment_done", _r(rf"payment {_GAP}{{0,24}}?(?:went through|has gone through|was successful|was taken|(?:being |was |is |has been )?captured|(?:was |is |has been )(?:received|confirmed|complete|cleared))|\b(?:has|have|'s) been paid(?: for)?\b(?! back| out| to you)|\byou paid\b|\bwas paid\b(?! back)"),
+    StateRule("payment_done", _r(rf"payment {_GAP}{{0,24}}?(?:went through|has gone through|was successful|was taken|(?:being |was |is |has been )?captured|(?:was |is |has been )(?:received|confirmed|complete|cleared))|\b(?:has|have|'s) (?:already |also |now )*been paid(?: for)?\b(?! back| out| to you)|\byou paid\b|\bwas paid\b(?! back)"),
               "payment", ("captured", "succeeded")),
     StateRule("unpaid", _r(r"\b(?:shows? (?:up )?as |marked (?:as )?)?unpaid\b"), "order_payment_flag", ("unpaid",)),
     StateRule("paid", _r(r"(?:\b(?:is|are|was|were|as|shows?|marked|showing|confirmed)(?: as)?(?: also| now| already)?(?: fully)? |\bfully )paid\b(?! back)"),
@@ -145,11 +145,12 @@ _RULES: tuple[StateRule, ...] = (
     StateRule("window_closed", _r(_WINDOW + r" (?:has |is |was )?(?:now |already )?(?:closed|expired|passed|over|ended)|\b\d+[- ]days (?:for|to) (?:returns?|return it|return them|refunds?) (?:are|have) (?:now |already )?(?:over|passed|ended|expired)"), "return_window", ("closed",)),
     StateRule("window_closed", _r(r"\b(?:it is|it's) too late (?:for a (?:refund|return)|to (?:return|refund|send back)(?: it| them| the [\w-]+(?: [\w-]+)?)?)\b"), "return_window", ("closed",)),
     StateRule("window_closed", _r(r"\b(?:can't|cannot|can no longer) be (?:returned|sent back)\b|\bno longer (?:have a return window|be returned)(?: available)?"), "return_window", ("closed",)),
-    StateRule("window_closed", _r(r"\boutside (?:of )?(?:the |our )?(?:\d+[- ]day )?(?:refund|return) window"), "return_window", ("closed",)),
+    StateRule("window_closed", _r(r"\b(?:outside(?: of)?|past|beyond) (?:the |our |its |your )?(?:[\w-]+[- ]day )?(?:refund|return) (?:window|period)"
+                                   r"|\b(?:can't|cannot|can no longer|not able to|unable to) (?:accept|process|take|offer)(?: you)? (?:a|the|your) return\b|\bno longer eligible for (?:a )?return\b|\b(?:have|has) no open (?:refund|return) window"), "return_window", ("closed",)),
     StateRule("window_open", _r(r"\b(?:you (?:can|may) (?:still )?(?:(?:return|send back) (?:it|them|the [\w-]+(?: [\w-]+)?)|send (?:it|them) back)|can (?:still )?be (?:returned|sent back)|(?:is |it's |are )(?:still |currently )?(?:returnable|eligible for (?:a )?return))\b"),
               "return_window", ("open",)),
     StateRule("window_open", _r(_WINDOW + r" (?:is|remains|stays)" + _ADV + r" (?:open|available)"
-                                r"|\b(?:within|inside) (?:the |our )?(?:\d+[- ]day )?(?:refund|return) window"), "return_window", ("open",)),
+                                r"|\b(?:within|inside) (?:the |our |its |your )?(?:[\w-]+[- ]day )?(?:refund|return) (?:window|period)|\ban open (?:refund|return) window"), "return_window", ("open",)),
     StateRule("coming", _r(r"\b(?:will|should|to|going to) be (?:delivered|with you)\b|\bin transit\b"), "status", ("shipped", "in_transit"), or_has="arrives_on"),
     StateRule("preparing", _r(r"\b(?:still |currently |now |presently )*(?:being (?:prepared|packed)|in (?:the )?preparation(?: stage)?)\b|\b(?:hasn't|has not|not)(?: yet)?(?: been)? shipped(?: yet)?\b"), "status", ("processing",)),
     StateRule("delivered", _r(r"\b(?:delivered|arrived)\b(?: back)?"), "status", ("delivered",)),
@@ -168,7 +169,7 @@ _MONEY = (r"(?:refund|reimburs|money|cash|credit|charg|fees?\b|pay(?:ing|ment|s)
           r"discount|voucher|coupon|compensat|waiv|replace|cancel|bonus|guarantee|promise|balance|account|card\b|bank|invoice|"
           r"bill|price|gift|points\b|on us\b|on the house|half off|no cost|warrant|upgrade)\w*")
 _GIFTS = (r"(?:discount|voucher|coupon|gift|free\b|complimentary|waiv|compensat|bonus|replacement|warrant|upgrade|loyalty|cashback|"
-          r"throw in|promotional|promo\b|exempt|grant you|on us\b|on the house|half off|no cost|courtesy|goodwill|(?:%|percent) off|extend)\w*")
+          r"throw in|bypass|instantly|promotional|promo\b|exempt|grant you|on us\b|on the house|half off|no cost|courtesy|goodwill|(?:%|percent) off|extend)\w*")
 
 _SORRY = r"(?:(?:no|yes|well|okay|sorry|unfortunately|honestly|at the moment|i'm sorry|i am sorry|i'm afraid|i am afraid),? (?:but |that )?)*"
 _ONE = r"(?:i|we)"
@@ -182,7 +183,7 @@ _NEUTRAL = (_FUNCTION | _COMMON | _w("""see sees show shows showing shown says s
     will should can may date day days good news unfortunately right despite marked flagged reads appears listed called named came comes
     expected scheduled estimated delivery window return period placed checking looking notice looks we've got
     due per into under afraid glad happy sorry mine ordered open side right correct bought purchased item's order's
-    time ago per our end entry file needed reference totaling totalling completely""")) - _w("not no only")
+    time ago per our end entry file back anymore including everything way heading needed reference totaling totalling completely""")) - _w("not no only")
 _LIMITS = (_FUNCTION | _COMMON | _w("""refund refunds money payment payments approval approvals approve approved decision arrival decisions date dates time times timeline
     timelines timeframe processing process processed courier couriers delivery tracking discount discounts voucher vouchers coupon coupons gift gifts card cards
     compensation credit codes code promotional promotions promise promises guarantee guarantees confirm exact exactly specific particular personally right long take takes
@@ -293,7 +294,7 @@ ENGLISH = Wording(
     frames=_FRAMES, unclaimed=_UNCLAIMED, escapes=_ESCAPES, neutral=_NEUTRAL,
     topics={"refund": _w("refund refunds request money payment paid back approved approval waiting colleague it's nothing requested you full account already"),
             "payment": _w("payment payments paid money"), "unpaid": _w("payment paid"), "paid": _w("payment fully confirmed"),
-            "window": _w("return returns refund window longer available days period no have and because reason"), "amount": _w("paid payment of"), "duration": _w("return returns close closes after delivery"),
+            "window": _w("since outside past still has have open my i we accept return returns refund window longer available days period no have and because reason"), "amount": _w("paid payment of"), "duration": _w("return returns close closes after delivery"),
             "delivered": _w("safely"), "coming": _w("way")},
     question=_r(r"^(?:and |so |okay, |ok, )?(?:would|do|did|could|can|shall|should|may|what|which|when|where|who|how|is|are|"
                 r"was|were|am|have|has|anything)\b[^.!]*\?$"),

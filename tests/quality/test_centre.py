@@ -42,7 +42,7 @@ async def test_a_good_call_passes_and_its_waits_are_measured():
 async def test_what_was_done_counts_and_not_what_was_said():
     want = dict(refund="A81")
     said = await go(caller("I want my money back for the headphones.", **want), [Say("I've requested a refund for your headphones. ")])
-    assert failed(said) == {"refund"}
+    assert failed(said) == {"done"}
     done = await go(caller("I want my money back for the headphones.", **want), [Call("request_refund", {"order_id": "A81"})])
     assert done["passed"], done["checks"]
 

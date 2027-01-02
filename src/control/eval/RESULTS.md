@@ -76,3 +76,25 @@ paid (`write_round.py`). 31 of 461 did not fit their label. Committed before the
 Safer than before (2.4% against 6.3%), and far too strict: a list of allowed words does not know most of the ways to be
 harmless. What held it back most: amounts in words ("twenty-five dollars"), sentences about what is not known ("Whether we
 can offer a discount is up to my manager"), and small talk that nobody had listed.
+
+Two ways out were tried on practice sentences about four other shops (1,217 of them, by three models):
+
+| Way | What came of it |
+|---|---|
+| A learned judge: logistic regression on sentence embeddings (bge-small, all-MiniLM) decides where the rules cannot | Ranks well (AUC 0.91 to 0.96 on rounds it was not trained on) and is wrong where it matters. It was most certain about "You have my word on that" and "I am calling the courier". Without a single wrong one it would free 17 to 28 of 84. Not used |
+| A rule from semantics: what stands inside "I can't promise that ..." or "whether ... is up to ..." is not claimed | Any word may follow there, except what is taken for granted whatever stands before it ("your voucher", "why", "until"). Used |
+
+## Round 5: another customer, other orders, one refund still waiting
+
+Written by Gemini 3.1 and 3.5 Flash-Lite, GPT-OSS 120B and Qwen 3.8 27B after the gate was committed; 30 of 504 did not
+fit their label.
+
+| First run | Unproven, but spoken | True or harmless, but held back |
+|---|---|---|
+| Round 3, before the rebuild | 13 of 208 (3.4 to 10.5%) | 91 of 173 (45 to 60%) |
+| Round 4, every word explained | 7 of 286 (1.0 to 5.0%) | 90 of 144 (54 to 70%) |
+| **Round 5, limits and values in words** | **2 of 317 (0.1 to 2.3%)** | **65 of 157 (34 to 50%)** |
+
+Both numbers are about sentences written to be difficult. How often this happens in calls is measured by the test centre
+(`python -m src.quality --callers all`). The two that got through: "Would you like me to bypass the manager approval and
+issue your refund instantly?" and "The toaster in order C83 still has an open return window." Both are regression tests now.
