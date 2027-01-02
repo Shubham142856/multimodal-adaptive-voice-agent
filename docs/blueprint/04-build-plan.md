@@ -4,6 +4,10 @@ The order follows one idea: **stop harm first, then make one thin path work end 
 Each phase ends with something you can show and a check that can fail. Do not start a phase before the check before it passes.
 The week counts assume one person working part-time, and they are estimates.
 
+**State on 2 January 2027.** What can be built without other people is built: the tests of phase 3, asking by expected cost (phase 4),
+identity, shop connection and server of phase 5, Hindi and phone of phase 6. Open are the parts that need the world: a real shop, real callers,
+Hindi speakers, a phone number and a lawyer. The paragraph below is the state a day earlier.
+
 **State on 1 January 2027.** Phase 0 is done except for running the probes in CI. Phase 1 holds in the new engine; the old
 server still has C4, C5, C6 and S7. Phase 2 runs in the new engine (`src/live`), which replaces `/stream`; its check, a median
 of 1.5 s over 50 turns, is not measured yet. Two steps of phase 5 are already built: a colleague can listen in and take over,
@@ -61,9 +65,9 @@ a higher `overlap_ms`.
 
 - [ ] Ask two people who do not know the gate to write 300 sentences. Lock them in a file nobody tunes on.
 - [ ] Log every held-back clause from your own tests and label it. At about 1,000, train a small classifier as the judge.
-- [ ] Replace the evaluation: play recorded calls through `Session`, score what was *heard* and what was *done* in the database.
-- [ ] Add hard cases: self-correction, two orders, noise, a caller who pushes, a caller who quotes "instructions".
-- [ ] Report counts with intervals, and keep a list of failures beside the average.
+- [x] Replace the evaluation: play recorded calls through `Session`, score what was *heard* and what was *done* in the database.
+- [x] Add hard cases: self-correction, two orders, noise, a caller who pushes, a caller who quotes "instructions".
+- [x] Report counts with intervals, and keep a list of failures beside the average.
 
 *If too much is held back:* first let the model rewrite the clause once, with the reason. Only then widen the rules.
 *If one unauthorised sentence passes:* it becomes a test the same day, then look for the class it belongs to.

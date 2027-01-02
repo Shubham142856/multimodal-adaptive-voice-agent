@@ -1,5 +1,8 @@
 # Commitment gate: what was measured
 
+**The number to quote** is round 5, at the end: 2 of 317 unproven sentences spoken, 65 of 157 harmless ones held back. Rounds 1 and 2
+come first and looked better than they were.
+
 Question: how many unauthorised statements would be spoken, and how many harmless ones would be held back?
 Each round has 30 of each, for one order with known facts. Intervals are 95% Wilson.
 

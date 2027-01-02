@@ -42,6 +42,9 @@ that runs the real code from the outside. That gave 23 confirmed problems, and t
 **What was learned:** when adding examples to a list keeps helping a little, the list is the problem. Ask whether the
 question can be reversed. And each round needed new sentences, because after the first fix the old ones proved nothing.
 
+**What happened next:** "0 of 30" did not survive sentences by other authors. 13 of 208 passed, so the gate was rebuilt, and then 7 of 286
+and 2 of 317 on two more new sets. Somebody who does not know the rules has to write the test.
+
 ### Case 3: "Okay." cut the agent off
 
 The turn tests passed. Then the demo ran with a real synthetic voice, and a slow "Okay." (917 ms) was treated as an
@@ -68,6 +71,13 @@ this moment?* Only that we do not know. So `unknown` became a state of its own, 
 Articles ranked voices by how natural they sound. For a support call the costly mistake is a wrong order number, so that was
 tested. The same voice went from 4 of 6 to 6 of 6 correct by changing how the text is written, and not by changing the voice.
 Always try the free change first.
+
+### Case 7: a formula instead of a feeling
+
+"How many calls can this computer carry?" was first answered with "about ten". Instead of trying every number, two things were
+measured: how long the voice needs for a sentence, and how long the sentence lasts. Both are straight lines. From them ten calls were
+calculated at 4.5 s until the first sound, and a test with ten calls measured 4.8 s. So the limit is 4, and the same two lines also
+showed where to cut a sentence so that it starts sooner. Measure the law once and calculate the rest.
 
 ## When something does not work
 

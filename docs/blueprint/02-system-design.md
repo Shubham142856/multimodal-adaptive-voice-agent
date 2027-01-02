@@ -96,8 +96,13 @@ A blocked clause is replaced by a line rendered from the record, such as "The re
 it." That line is true because it was not written by a model. The rest of the draft is dropped, because it was built on
 something unproven, and the model is told what was not said.
 
-Measured on sentences it had not seen: 0 of 30 unauthorised statements passed, and 10 of 30 harmless ones were held back.
-Holding back too much is now the weak side. The path to fix it is in [04-build-plan.md](04-build-plan.md), phase 3.
+The first measurement said "0 of 30 unproven statements passed". That was luck of a small set by one author: of 208 new
+sentences by four other models, 13 passed. Since then every word of a sentence has to be explained, not only its numbers. On the last
+set it had never seen, 2 of 317 passed, and 65 of 157 harmless ones were held back. Holding back too much is now the weak side.
+All rounds are in [RESULTS.md](../../src/control/eval/RESULTS.md).
+
+**In Hindi** the same gate works in English, and the spoken sentence is built from the facts it approved. So there is one set of
+rules, and no translation that could change a number.
 
 ### Action ledger: what may be done
 
@@ -206,6 +211,16 @@ No design can hide that, which is why where the model runs is the first decision
 | Build on LiveKit Agents | WebRTC rooms, phone numbers, scaling | Its session model overlaps with the turn machine and heard ledger | You need many simultaneous calls soon |
 | Build on Pipecat | Pipeline of frames in Python, BSD licence | Interruption and context handling must be overridden | **Recommended for transport**, with the five parts inside |
 | Keep today's planner with several sub-agents | Already there | Four agents for one decision add delay and hide failures | Never for this task |
+
+## Who is calling?
+
+Every caller is a guest first. A guest can ask general questions, and hears nothing about any order, not even that it exists.
+
+| Proof | How |
+|---|---|
+| Signed link | Your shop opens the call page with a link that it signed. It works for minutes, and cannot be changed to another customer. |
+| Code | The caller names an order. A six-digit code goes to the address on file for it. Typed or spoken, it works for that customer's orders. Few tries, short life. |
+| Phone number | No proof. Numbers can be faked, and phones are shared. |
 
 ## Data that is kept
 
