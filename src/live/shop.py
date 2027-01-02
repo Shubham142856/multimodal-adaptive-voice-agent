@@ -92,6 +92,11 @@ class Store:
                 **({"delivered_on": o["delivered_on"], "return_window": "closed" if late else "open", "return_window_days": self.window_days}
                    if o["delivered_on"] else {"arrives_on": o["arrives_on"]} if o["arrives_on"] else {})}
 
+    def copy_for(self, customer_id: str) -> dict[str, Any]:
+        """Everything about this customer's orders and nothing about the customer, to play a call again later."""
+        return {"today": self.today.isoformat(), "window_days": self.window_days,
+                "orders": [{k: v for k, v in o.items() if k != "customer_id"} for o in self._orders.values() if customer_id and o["customer_id"] == customer_id]}
+
     def refundable(self, customer_id: str, order_id: str) -> float:
         o = self._mine(customer_id, order_id)
         return float(cents(o["total"]) - cents(o["refunded"])) if o else 0
@@ -113,6 +118,20 @@ class _Rules(RefundPolicy):
         if order and order["customer_id"] == customer_id and order["days_since_delivery"] < 0:
             raise PolicyRefusal("not delivered yet")
         super().check(kind, args, customer_id, reserved)
+
+
+class Copy(Store):
+    """A shop that consists of one customer's orders on one day."""
+
+    def __init__(self, kept: dict[str, Any]) -> None:
+        super().__init__(date.fromisoformat(kept["today"]), kept["window_days"])
+        self._kept = kept["orders"]
+
+    async def load(self, customer_id: str) -> tuple[str, list[dict[str, Any]]]:
+        return "Guest", self._kept
+
+    async def pay(self, args: dict[str, str], key: str) -> Outcome:
+        return Outcome.succeeded({"refund_id": key})
 
 
 # ── the sample ──────────────────────────────────────────────────────────────

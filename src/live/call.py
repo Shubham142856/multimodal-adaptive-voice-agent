@@ -461,7 +461,7 @@ class LiveCall:
         did = deeds(self.tape.log) + (["Told a colleague that a person was wanted"] if self._was_wanted else [])
         about = {"name": self.name, "since": self.since, "seconds": round(self.tape.ms / 1000, 1), "did": did,
                  "assistant": self.assistant, "person": self._was_wanted or any(e["type"] == "person.joined" for e in self.tape.log),
-                 "last": self.last_said}
+                 "last": self.last_said, "customer": self._customer}
         if self._desk.numbers:
             self._desk.numbers.add(self.id, about, self.tape.log)
         if self._desk.shelf.most:

@@ -13,6 +13,7 @@ Who may connect:
 
 from __future__ import annotations
 
+import asyncio
 import hmac
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -39,6 +40,8 @@ from .identity import Links
 from .shop import Shop, Store
 from .stores import StoreDown
 
+PROBLEMS = {"true": "Said without proof: {}", "never": "Said again: {}", "refund": "Refund: {}", "done": "Refund: {}", "told": "Left out: {}",
+            "looked up": "Order: {}", "person": "Person: {}", "answers": "Something failed: {}", "language": "In the wrong language: {}"}
 WEB = Path(__file__).parent / "web"
 COOKIE = "mava_staff"
 HERE = ("127.0.0.1", "localhost", "::1")
@@ -241,17 +244,63 @@ def create_app(parts: Any, options: Options = Options(), shop: Store | None = No
             raise HTTPException(404, "This photo is no longer there.")
         return Response(jpeg, media_type="image/jpeg")
 
-    def count(days: int, assistant: str, invented: bool, how: str) -> Any:
+    # ── calls that became tests ───────────────────────────────────────
+
+    def kept() -> Any:
+        from src.quality.keep import HERE, Kept                    # it plays calls through this package, so it comes later
+        return Kept(HERE, options.data / "kept")
+
+    async def played(call: dict[str, Any], yours: bool) -> dict[str, Any]:
+        from src.quality.keep import replay
+        r = await asyncio.to_thread(lambda: asyncio.run(replay(call)))               # beside the calls that are going on
+        return {"id": call["id"], "title": call["title"], "note": call.get("note", ""), "yours": yours, "passed": r["passed"], "lines": r["lines"],
+                "problems": [PROBLEMS[c["check"]].format(c["detail"]) for c in r["checks"] if not c["ok"]]}
+
+    @app.get("/api/tests", dependencies=only)
+    async def tests() -> dict[str, Any]:
+        """Every kept call, played again through the code as it is now. No model is asked, so it costs nothing."""
+        box = kept()
+        return {"tests": [await played(k, box.mine(k["id"])) for k in box.all()]}
+
+    @app.post("/api/tests", dependencies=only)
+    async def keep(raw: dict[str, Any] = Body()) -> dict[str, Any]:
+        from src.quality.keep import from_log
+        title, never = raw.get("title"), raw.get("never")
+        if not isinstance(title, str) or not title.strip() or not isinstance(never, list) or not all(isinstance(x, str) for x in never):
+            raise HTTPException(422, "A test needs a name.")
+        if not isinstance(id := raw.get("call"), str) or (found := app.state.desk.shelf.get(id)) is None:
+            raise HTTPException(404, "This recording is no longer there.")
+        who = found["customer"]
+        if not shop.sample:
+            try:
+                await shop.refresh(who)
+            except StoreDown:
+                raise HTTPException(502, "The shop can't be reached at the moment. Try again.")
+        call = from_log(found["log"], who if shop.sample else "kept", title.strip()[:80], never[:20], shop=None if shop.sample else shop.copy_for(who),
+                        assistant={k: v for k, v in found["assistant"].items() if k != "id"})
+        box = kept()
+        return await played({**call, "id": box.add(call)}, True)
+
+    @app.delete("/api/tests/{id}", dependencies=only)
+    async def drop(id: str) -> dict[str, Any]:
+        try:
+            kept().remove(id)
+        except KeyError:
+            raise HTTPException(404, "This test belongs to the program.")
+        return {"removed": id}
+
+    def count(days: int, assistant: str, invented: bool, how: str, **more: Any) -> Any:
         desk = app.state.desk
         if invented:
             source, state = example([a for a in team.all()]), example_state
         else:
             source, state = desk.numbers, desk.state_of
-        return getattr(source, how)(days=days, assistant=assistant, state_of=state)
+        return getattr(source, how)(days=days, assistant=assistant, state_of=state, **more)
 
     @app.get("/api/numbers", dependencies=only)
-    async def numbers(days: int = Query(30, ge=1, le=DAYS), assistant: str = "", example: bool = False) -> dict[str, Any]:
-        return {**count(days, assistant, example, "report"), "example": example}
+    async def numbers(days: int = Query(30, ge=1, le=DAYS), assistant: str = "", example: bool = False,
+                      minutes: int = Query(5, ge=1, le=60), times: int = Query(1, ge=1, le=1000)) -> dict[str, Any]:
+        return {**count(days, assistant, example, "report", minutes=minutes, times=times), "example": example}
 
     @app.get("/api/numbers.csv", dependencies=only)
     async def table(days: int = Query(30, ge=1, le=DAYS), assistant: str = "", example: bool = False) -> Response:
@@ -356,7 +405,6 @@ def create_app(parts: Any, options: Options = Options(), shop: Store | None = No
             await ws.close(1008)
             return
         await ws.accept()
-        import asyncio
         desk: Desk = app.state.desk
 
         async def show() -> None:

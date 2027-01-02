@@ -17,11 +17,11 @@ const PARTS = { noticing: 'Noticing that the caller has finished', writing: 'Wri
 function ticks(max) { const raw = Math.max(1, max) / 4, p = 10 ** Math.floor(Math.log10(raw)), step = Math.max(1, [1, 2, 5, 10].map(k => k * p).find(k => k >= raw)), out = []; for (let v = 0; v < max + step; v += step) out.push(v); return out; }
 
 export class Analytics {
-  days = 30; who = ''; example = false; tables = false; data = null; turn = 0;
+  days = 30; who = ''; minutes = 5; times = 1; example = false; tables = false; data = null; turn = 0;
   constructor(host) { this.host = host; addEventListener('resize', () => { clearTimeout(this.soon); this.soon = setTimeout(() => this.box?.isConnected && this.data && this.paint(), 150); }); }
 
   open(box) { this.box = box; this.fresh = true; if (this.data) this.paint(); this.load(); }
-  query() { return `days=${this.days}&assistant=${encodeURIComponent(this.who)}${this.example ? '&example=1' : ''}`; }
+  query() { return `days=${this.days}&assistant=${encodeURIComponent(this.who)}${this.example ? '&example=1' : ''}&minutes=${this.minutes}&times=${this.times}`; }
   async load() {
     if (!this.box?.isConnected) return; const my = ++this.turn; this.box.classList.add('old');
     try { const d = await (await this.host.api('numbers?' + this.query())).json(); if (my !== this.turn) return; const same = JSON.stringify(d) === JSON.stringify(this.data); this.data = d; if (!same || !this.box.childElementCount) this.paint(); }
@@ -79,6 +79,15 @@ export class Analytics {
     }
     const most = Math.max(...d.week.flat()), sum = r => r.reduce((a, b) => a + b, 0), top = r => r.indexOf(Math.max(...r)), hours = d.week[0].map((_, h) => sum(d.week.map(r => r[h])));
     add('When people call', d.calls >= 20 ? `Most calls come on ${DAYS[top(d.week.map(sum))]}s. The busiest hour is ${clock(top(hours))} to ${clock(top(hours) + 1)}.` : 'Each field is one hour of the week', () => week(d.week, most), () => grid(['Day', 'Hour', 'Calls'], d.week.flatMap((r, i) => r.map((v, h) => v ? [DAYS[i], `${clock(h)} to ${clock(h + 1)}`, v] : null)).filter(Boolean)));
+    if (d.calls >= 20) {
+      const s = d.staff, top3 = s.hours[s.peak], per = v => v < 10 ? (Math.round(v * 10) / 10).toLocaleString('en-US') : n0(Math.round(v)), team = n => many(n, 'colleague'), rate = top3.person < .95 ? 'less than one caller an hour needs' : `${per(top3.person)} callers an hour need`;
+      const pick = (key, text, all, on, name) => el('div', { className: 'chips', role: 'group', ariaLabel: text }, el('span', { className: 'small', textContent: text }), ...all.map(([v, t]) => el('button', { className: 'chip', type: 'button', ariaPressed: String(v === on), data: { key: key + v }, onclick: () => this.choose({ [name]: v }) }, t)));
+      add('How many colleagues you need', top3.people ? `At the busiest time, ${clock(s.peak)} on a weekday, ${rate} a person. ${team(top3.people)} ${top3.people === 1 ? 'helps' : 'help'} 8 of 10 of them within 20 seconds.` : 'Nobody needed a person on a weekday.',
+        () => columns(s.hours.map((h, i) => ({ parts: [['b', h.people]], tip: [team(h.people), `${clock(i)} to ${clock(i + 1)}`, h.calls ? `${per(h.calls)} calls an hour, ${per(h.person)} need a person` : 'No calls'] })), { names: s.hours.map((_, i) => i % 3 ? '' : clock(i)), edge: true, say: 'Colleagues needed in each hour of a weekday. Use the arrow keys to read each column.' }),
+        () => grid(['Hour', 'Calls an hour', 'Need a person', 'Colleagues'], s.hours.map((h, i) => h.calls ? [`${clock(i)} to ${clock(i + 1)}`, per(h.calls), per(h.person), h.people] : null).filter(Boolean)), true,
+        el('div', { className: 'need' }, el('div', {}, pick('m', 'One call keeps a colleague busy for', [3, 5, 10, 15].map(m => [m, m + ' min']), s.minutes, 'minutes'), pick('t', 'Calls', [[1, 'as now'], [10, '10 times'], [50, '50 times']], s.times, 'times')),
+          el('p', { className: 'small', textContent: `The assistants need ${many(s.lines, 'line')} for this, so that at most 1 caller in 100 finds all of them busy.` })));
+    }
     const acts = [['Orders looked up', d.lookups], ['Interruptions by callers', d.interrupted], ['Calls that needed a person', d.calls - d.settled], ['Refunds asked for', d.refunds.asked], ['Sentences held back', d.held]].sort((a, b) => b[1] - a[1]);
     add('What happened in the calls', 'How often, in all calls of this period', () => bars(acts.map(([k, v]) => [k, v, n0(v)])), () => grid(['What', 'Times'], acts));
     if (d.assistants.length > 1 && !this.who) {

@@ -17,7 +17,7 @@ from typing import Any, AsyncIterator, Callable, Protocol
 from src.live.assistants import MAVA, checked
 from src.live.call import Desk, LiveCall
 from src.live.record import Shelf
-from src.live.shop import CUSTOMERS, Shop
+from src.live.shop import CUSTOMERS, Shop, Store
 
 from .callers import Caller
 from .check import checks
@@ -116,12 +116,14 @@ class _Silent:
         return V()
 
 
-async def play(caller: Caller, mind: Callable[[str, Any], Any], role: Role, longest_s: float = 90, judge: Any = None) -> dict[str, Any]:
+async def play(caller: Caller, mind: Callable[[str, Any], Any], role: Role, longest_s: float = 90, judge: Any = None,
+               shop: Store | None = None, assistant: dict[str, Any] | None = None) -> dict[str, Any]:
     with tempfile.TemporaryDirectory() as folder:
-        shop = Shop()
+        shop, me = shop or Shop(), assistant or (HINDI if caller.lang == "hi" else MAVA)
+        await shop.refresh(caller.customer)
         ledger = shop.ledger(str(Path(folder) / "ledger.sqlite3"))
         desk, line = Desk(shop, ledger, Shelf(0)), _Line()
-        call = LiveCall(line, desk, _Silent(mind, judge), {"hears": "x", "thinks": "x", "speaks": "x"}, caller.customer, quiet_s=600, assistant=HINDI if caller.lang == "hi" else MAVA)  # type: ignore[arg-type]
+        call = LiveCall(line, desk, _Silent(mind, judge), {"hears": "x", "thinks": "x", "speaks": "x"}, caller.customer, quiet_s=600, assistant=me)  # type: ignore[arg-type]
         job = asyncio.ensure_future(call.run())
         began, think = time.monotonic(), []
         try:

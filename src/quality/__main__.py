@@ -15,11 +15,10 @@ from src.live.brain import MINDS, mind, thinker
 from src.live.parts import KEY
 
 from .callers import CALLERS, HINDI
-from .keep import Kept, replay
+from .keep import HERE, Kept, replay
 from .play import Played, Scripted, play
 from .report import compare, summary
 
-HOME = Path(__file__).resolve().parents[2] / "tests/quality/calls"
 WRITER = ("https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY", "gemini-3.1-flash-lite")      # plays the caller
 
 
@@ -62,7 +61,7 @@ async def main() -> int:
     o = a.parse_args()
     runs: list[dict[str, Any]] = []
     if not o.callers:
-        for kept in Kept(HOME, Path(os.environ.get("LIVE_DATA", "data/live")) / "kept").all():
+        for kept in Kept(HERE, Path(os.environ.get("LIVE_DATA", "data/live")) / "kept").all():
             runs.append(await replay(kept))
             show(runs[-1], o.v)
     else:

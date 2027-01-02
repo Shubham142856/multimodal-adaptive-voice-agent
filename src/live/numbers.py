@@ -20,6 +20,7 @@ from statistics import fmean, median
 from typing import Any, Callable, Iterable
 
 from src.control.trace import TooFewSamples, percentile
+from src.maths.queues import lines_needed, people_needed
 
 GOAL_MS = 1500                       # the longest wait that still feels like a conversation; see 02-system-design.md
 STEP_MS, LAST_MS = 250, 4000         # the columns of the chart of waits
@@ -99,7 +100,9 @@ class Numbers:
         first = last - timedelta(days=days - 1)
         return first, last, _midnight(first), _midnight(last + timedelta(days=1))
 
-    def report(self, days: int = 30, assistant: str = "", state_of: Callable[[str], str | None] = lambda id: None) -> dict[str, Any]:
+    def report(self, days: int = 30, assistant: str = "", state_of: Callable[[str], str | None] = lambda id: None,
+               minutes: int = 5, times: int = 1) -> dict[str, Any]:
+        """For the number of colleagues: ``minutes`` that one of them is busy with a call, and ``times`` as many calls as now."""
         first, last, a, b = self._period(days)
         everyone = self._calls(a, b)
         calls = [c for c in everyone if not assistant or c["assistant"] == assistant]
@@ -109,7 +112,7 @@ class Numbers:
         return {"days": days, "from": first.isoformat(), "to": last.isoformat(), "keeps": self.keeps, **_sum(calls),
                 "before": _sum(before) if before else None,
                 "step": 1 if days <= 31 else 7, "columns": _columns(calls, first, last, 1 if days <= 31 else 7),
-                "wait": _waits(calls), "week": _week(calls), "refunds": _refunds(calls, state_of),
+                "wait": _waits(calls), "week": _week(calls), "staff": _staff(calls, first, last, minutes, times), "refunds": _refunds(calls, state_of),
                 "lookups": sum(c["lookups"] for c in calls), "held": sum(c["held"] for c in calls), "interrupted": sum(c["interrupted"] for c in calls),
                 "assistants": _assistants(everyone)}
 
@@ -175,6 +178,22 @@ def _week(calls: list[dict[str, Any]]) -> list[list[int]]:
     for c in calls:
         out[c["at"].weekday()][c["at"].hour] += 1
     return out
+
+
+def _staff(calls: list[dict[str, Any]], first: date, last: date, minutes: int, times: int) -> dict[str, Any]:
+    """Colleagues and lines on a weekday, hour by hour. Calls come at random, so an average hour already needs more than its average."""
+    own = [c for c in calls if c["at"].weekday() < 5]
+    since = max(first, min((c["at"].date() for c in own), default=first))
+    days = sum((since + timedelta(days=i)).weekday() < 5 for i in range((last - since).days + 1)) or 1
+    hours = []
+    for h in range(24):
+        here = [c for c in own if c["at"].hour == h]
+        rate = times * sum(c["person"] for c in here) / days
+        hours.append({"calls": round(times * len(here) / days, 2), "person": round(rate, 2), "people": people_needed(rate, minutes)})
+    peak = max(range(24), key=lambda h: (hours[h]["people"], hours[h]["person"], hours[h]["calls"]))
+    full = max(h["calls"] for h in hours)
+    length = fmean(c["seconds"] for c in own) / 60 if own else 0
+    return {"minutes": minutes, "times": times, "hours": hours, "peak": peak, "lines": lines_needed(full, length)}
 
 
 def _refunds(calls: list[dict[str, Any]], state_of: Callable[[str], str | None]) -> dict[str, Any]:

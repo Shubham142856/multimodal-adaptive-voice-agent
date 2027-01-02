@@ -161,3 +161,28 @@ def test_the_example_says_what_it_is_and_is_the_same_every_time():
     a, b = example([MAVA, ASHA], clock=lambda: NOW.timestamp()), example([MAVA, ASHA], clock=lambda: NOW.timestamp())
     assert a.report(days=30)["calls"] > 50 and a.report(days=30) == b.report(days=30)
     assert a.report(days=30)["before"] and a.report(days=30, state_of=example_state)["refunds"]["paid"] > 0
+
+
+def test_how_many_colleagues_a_weekday_needs_hour_by_hour():
+    now = datetime(2027, 1, 29, 18)                                          # a Friday; four full weeks before it
+    n = Numbers(":memory:", clock=lambda: now.timestamp())
+    for d in range(28):
+        at = datetime(2027, 1, 2) + timedelta(days=d)
+        for i in range(30 if at.weekday() < 5 else 0):
+            n._put(f"{d}-{i}", at.replace(hour=10, minute=i).timestamp(), 120, i < 12, {"id": "mava", "name": "Mava"}, {"waits": [], "lookups": 0, "held": 0, "interrupted": 0, "refunds": []})
+    s = n.report(days=28, minutes=5)["staff"]
+    assert s["hours"][10] == {"calls": 30.0, "person": 12.0, "people": 3}        # one erlang: one person would never catch up, two are late too often
+    assert s["hours"][11]["people"] == 0 and s["peak"] == 10 and s["minutes"] == 5
+    assert s["lines"] == 5                                                # also one erlang, and at most 1 in 100 finds them all taken
+    assert n.report(days=28, minutes=10)["staff"]["hours"][10]["people"] == 4
+
+
+def test_five_times_the_calls_do_not_need_five_times_the_colleagues():
+    """The reason to calculate at all: a larger team shares the load better."""
+    n = Numbers(":memory:", clock=lambda: datetime(2027, 1, 29, 18).timestamp())
+    for d in range(28):
+        at = datetime(2027, 1, 2) + timedelta(days=d)
+        for i in range(12 if at.weekday() < 5 else 0):
+            n._put(f"{d}-{i}", at.replace(hour=10, minute=i).timestamp(), 120, True, MAVA, {"waits": [], "lookups": 0, "held": 0, "interrupted": 0, "refunds": []})
+    s = n.report(days=28, minutes=5, times=5)["staff"]
+    assert s["hours"][10]["person"] == 60 and s["times"] == 5 and s["hours"][10]["people"] == 8 and s["peak"] == 10        # one erlang needs 3, five need 8: with seven, 0.324 of them wait
