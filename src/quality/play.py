@@ -136,7 +136,7 @@ async def play(caller: Caller, mind: Callable[[str, Any], Any], role: Role, long
                     if caller.expect.staff and a.id not in decided:
                         decided.add(a.id)
                         n = len(line.events)
-                        desk.decide(a.id, caller.expect.staff == "approve", "staff")
+                        await desk.decide(a.id, caller.expect.staff == "approve", "staff")
                         await _quiet(call, line, longest_s, after=n)
             line.say({"type": "session.end"})
             await asyncio.wait([job], timeout=5)

@@ -20,6 +20,7 @@ not, until ``TURN_ENDED`` makes the draft official.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import re
 from contextlib import aclosing
 from dataclasses import dataclass, field
@@ -257,21 +258,28 @@ class Session:
     def on_decision(self, action_id: str, approve: bool, approver: str) -> None:
         """From a signed-in member of staff, never from the call itself.
 
-        ``ActionLedger.execute`` blocks while the payment provider answers. In a
-        server, run it on a worker thread with its own ledger connection.
+        ``ActionLedger.execute`` blocks while the payment provider answers. A server
+        pays by itself (``ActionLedger.begin`` and ``finish``) and reports with ``decided`` and ``settled``.
         """
         if not approve:
             self._ledger.reject(action_id, approver, "declined by staff")
-            self._emit("approval.decided", action_id=action_id, approved=False, approver=approver)
+            self.decided(action_id, False, approver)
         else:
             token = self._ledger.approve(action_id, approver)
-            self._emit("approval.decided", action_id=action_id, approved=True, approver=approver)
+            self.decided(action_id, True, approver)
             kind = self._ledger.get(action_id).kind
             run = next(ex for k, ex in self._actions.values() if k == kind)
             try:
                 self._ledger.execute(action_id, token, run)
             except PolicyRefusal:
                 pass                               # recorded as refused; the line below says so
+        self.settled(action_id)
+
+    def decided(self, action_id: str, approved: bool, approver: str) -> None:
+        self._emit("approval.decided", action_id=action_id, approved=approved, approver=approver)
+
+    def settled(self, action_id: str) -> None:
+        """The record has changed: tell the caller what is true now."""
         a = self._ledger.get(action_id)
         self._note_action(a)
         self._emit("action.state", action_id=action_id, state=a.state.value)
@@ -605,10 +613,9 @@ class Session:
             before = next((m.text for m in reversed(self.history) if m.role == "agent"), "")
             if only and not only[0](t.text or "", before):
                 line = only[1]
-            elif callable(line):                                     # what is said depends on what was so before
-                line, _ = line(), do()
             else:
-                do()
+                said = do(c.args)
+                line = (await said if inspect.isawaitable(said) else said) or line
             await self._speak(t, line, fixed=True)
             return True
         self._calls += 1

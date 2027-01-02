@@ -13,7 +13,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from .brain import ALWAYS, KNOWN, NO_REFUNDS, ORDERS, REFUNDS, SPEECH, TOOLS
+from .brain import ALWAYS, BY_CODE, BY_LINK, KNOWN, NO_REFUNDS, ORDERS, REFUNDS, SPEECH, STRANGER, TOOLS
 
 # id, name, what it speaks, the voice's own name, and measurements of its sound: the studio draws the voice from them.
 VOICES = (
@@ -69,7 +69,11 @@ def checked(raw: dict[str, Any], base: dict[str, Any]) -> dict[str, Any]:
     return {"id": base["id"], **a}
 
 
-def tools_of(a: dict[str, Any]) -> list[dict[str, Any]]:
+def tools_of(a: dict[str, Any], known: bool = True, codes: bool = False) -> list[dict[str, Any]]:
+    """``known``: it is proven who is calling. ``codes``: the shop can send a code to prove it."""
+    if not known:
+        may = {"get_person", *(("send_code",) if a["orders"] and codes else ())}
+        return [t for t in TOOLS if t["function"]["name"] in may]
     may = {"get_person", *(("get_order",) if a["orders"] else ()), *(("request_refund",) if a["orders"] and a["refunds"] else ())}
     return [t for t in TOOLS if t["function"]["name"] in may]
 
@@ -80,11 +84,11 @@ def sentences(text: str) -> list[str]:
     return [s if s[-1] in ".!?" else s + "." for s in map(str.strip, cut) if s]
 
 
-def rules_for(a: dict[str, Any], caller: str, orders: list[dict[str, Any]]) -> str:
+def rules_for(a: dict[str, Any], caller: str, orders: list[dict[str, Any]], known_as: bool = True, codes: bool = False) -> str:
     known = sentences(a["knows"])
-    parts = [SPEECH, *([ORDERS] if a["orders"] else []), *([KNOWN] if known else []), ALWAYS]
+    parts = [SPEECH, *([ORDERS if known_as else STRANGER] if a["orders"] else []), *([KNOWN] if known else []), ALWAYS]
     return "\n\n".join(p.format(me=a["name"], business=a["business"], name=caller, known="\n".join("- " + s for s in known),
-                                refunds=REFUNDS if a["refunds"] else NO_REFUNDS,
+                                proof=BY_CODE if codes else BY_LINK, refunds=REFUNDS if a["refunds"] else NO_REFUNDS,
                                 orders=", ".join(f"{o['order_id']} ({o['item'].lower()})" for o in orders)) for p in parts)
 
 

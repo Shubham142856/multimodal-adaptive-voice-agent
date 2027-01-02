@@ -6,16 +6,16 @@ import { Line, levels, socket, unpack } from '../line.js';
 import { Call } from '../call.js';
 import { Mic, Tone } from '../audio.js';
 import { Picture } from './picture.js';
+import { money } from './facts.js';
 
-const money = v => '$' + Number(v).toFixed(2);
 const STATE = { succeeded: 'The refund was paid', refused: 'The refund was declined', failed: 'The payment provider refused the refund' };
 
 /* What a call did, in words, next to the answer it belongs to. */
-export function deed(e) {
+export function deed(e, call) {
   const order = e.facts?.[0]?.subject?.replace('order:', '');
   if (e.type === 'tool.finished' && e.tool === 'get_order') return e.ok ? ['search', `Looked up order ${order}`] : ['search', 'Found no such order'];
   if (e.type === 'tool.finished' && e.tool === 'request_refund' && !e.ok) return ['search', 'The rules do not allow this refund'];
-  if (e.type === 'approval.requested') return ['person', `Asked a colleague to approve a refund of ${money(e.args.amount)}`];
+  if (e.type === 'approval.requested') return ['person', `Asked a colleague to approve a refund of ${money(e.args.amount, call.facts.get('currency')?.value)}`];
   if (e.type === 'action.state') return [e.state === 'succeeded' ? 'check' : 'shield', STATE[e.state] || 'The refund is not confirmed yet'];
   if (e.type === 'person.joined') return ['person', 'A colleague has taken the call'];
   if (e.type === 'person.left') return ['person', 'The colleague has left'];
@@ -26,7 +26,7 @@ export const Feed = Base => class extends Base {
   acts = []; clips = new Map(); callerPic = new Picture(16000); tmp = new Float32Array(14);
 
   note(e) {
-    const d = deed(e); if (d) this.acts.push({ turn: e.turn_id || this.call.latest?.id, icon: d[0], text: d[1] });
+    const d = deed(e, this.call); if (d) this.acts.push({ turn: e.turn_id || this.call.latest?.id, icon: d[0], text: d[1] });
     if (e.type === 'session.started') { this.id = e.call_id; this.assistant = e.assistant; }
   }
   picture(id, pcm, rate) { if (!this.clips.has(id)) this.clips.set(id, new Picture(rate)); this.clips.get(id).push(pcm); }

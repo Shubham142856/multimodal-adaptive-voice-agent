@@ -14,6 +14,8 @@ from typing import Any
 
 import numpy as np
 
+from .shop import money
+
 HEAR, SPEAK = 16000, 24000                     # samples per second: the caller, the agent
 EDGES = np.geomspace(110, 7200, 15)            # fourteen bands of sound, evenly spaced to the ear
 
@@ -151,12 +153,13 @@ def _wav(pcm: bytes | bytearray, rate: int) -> str:
 def deeds(log: list[dict[str, Any]]) -> list[str]:
     """What the assistant did, in words, from the record and not from what it said about itself."""
     out = []
+    paid_in = {f["subject"]: f["value"] for e in log if e["type"] == "tool.finished" for f in e["facts"] if f["field"] == "currency"}
     for e in log:
         kind = e["type"]
         if kind == "tool.finished" and e["tool"] == "get_order" and e["ok"]:
             out.append("Looked up order " + e["facts"][0]["subject"].removeprefix("order:"))
         elif kind == "approval.requested":
-            out.append(f"Asked for a refund of ${float(e['args']['amount']):.2f}")
+            out.append("Asked for a refund of " + money(e["args"]["amount"], paid_in.get(f"order:{e['args']['order_id']}", "USD")))
         elif kind == "action.state":
             out.append({"succeeded": "The refund was paid", "refused": "The refund was declined"}
                        .get(e["state"], "The refund is not confirmed yet"))

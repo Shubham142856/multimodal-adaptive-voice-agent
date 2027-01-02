@@ -421,7 +421,7 @@ def test_something_harmless_is_done_and_announced_without_asking_the_model_again
     def brain(view):
         yield Call("get_person", {})
     r = run(scene(brain, lines=[Line("Can I talk to a person?", 1500)],
-                  notices={"get_person": (lambda: told.append(1), "I've told a colleague.")}))
+                  notices={"get_person": (lambda args: told.append(1), "I've told a colleague.")}))
     assert said(r)[1:] == ["I've told a colleague."] and told == [1]
 
 
@@ -434,7 +434,7 @@ def test_a_colleague_is_only_called_when_the_caller_wants_one():
         return "person" in text
 
     r = run(scene(lambda view: [Call("get_person", {})], lines=[Line("Do you do root canals?", 1500)],
-                  notices={"get_person": (lambda: told.append(1), "I've told a colleague.", wanted, "I can't answer that myself. Should a colleague help you?")}))
+                  notices={"get_person": (lambda args: told.append(1), "I've told a colleague.", wanted, "I can't answer that myself. Should a colleague help you?")}))
     assert said(r)[1:] == ["I can't answer that myself. Should a colleague help you?"] and told == []
     assert asked == [("Do you do root canals?", said(r)[0])]
 
@@ -566,7 +566,7 @@ def test_a_plain_yes_to_a_colleague_does_not_need_the_model():
         asked.append(1)
         yield Say("Hello. ")
     r = run(scene(brain, lines=[Line("Yes, please.", 700)], anticipate=lambda text: [Call("get_person", {})],
-                  notices={"get_person": (lambda: done.append(1), lambda: "A colleague knows.", lambda text, before: True, "no")}))
+                  notices={"get_person": (lambda args: done.append(1), "A colleague knows.", lambda text, before: True, "no")}))
     assert done == [1] and said(r)[1:] == ["A colleague knows."] and not asked
 
 

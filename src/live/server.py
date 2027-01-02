@@ -33,7 +33,9 @@ from .numbers import DAYS, Numbers, example, example_state
 from .patience import Patience
 from .receipt import LARGEST, Receipts, clean_jpeg, show
 from .record import Shelf
-from .shop import CUSTOMERS, Shop
+from .identity import Links
+from .shop import Shop, Store
+from .stores import StoreDown
 
 WEB = Path(__file__).parent / "web"
 COOKIE = "mava_staff"
@@ -56,14 +58,30 @@ class Options:
     numbers: int = DAYS                  # days for which times and counts of calls are kept; 0 keeps none
     receipts: int = 30                   # days for which a caller's receipt and photos are kept; 0: until the server stops
 
-    def check(self) -> None:
+    link_key: str = ""                   # shared with the shop, which signs its customers' links with it
+    retry_s: tuple[float, ...] = (5, 30, 120, 600)          # when to ask again about a payment that got no answer
+
+    def check(self, shop: Store | None = None) -> None:
+        Links(self.link_key)
+        if shop and not shop.sample and not self.link_key and not shop.sends_codes:
+            raise ValueError("A connected shop needs LIVE_LINK_KEY, or nobody can prove whose orders they ask about.")
         if self.host not in HERE and len(self.staff_key) < 12:
             raise ValueError("Listening on the network needs LIVE_STAFF_KEY with at least 12 characters, "
                              "because whoever opens the studio can approve refunds.")
 
 
-def create_app(parts: Any, options: Options = Options()) -> FastAPI:
-    shop, team = Shop(), Assistants(options.data / "assistants.json")
+def create_app(parts: Any, options: Options = Options(), shop: Store | None = None) -> FastAPI:
+    shop, team, links = shop or Shop(), Assistants(options.data / "assistants.json"), Links(options.link_key)
+    sample = options.customer_id if shop.sample else ""          # only the sample shop knows its caller in advance
+
+    async def caller(token: Any) -> str:
+        """Whose call is this? "" when it is not proven, or when the shop cannot be asked."""
+        who = links.read(token) if isinstance(token, str) and token else None
+        try:
+            await shop.refresh(who or sample)
+        except StoreDown:
+            return ""
+        return who or sample
 
     @asynccontextmanager
     async def life(app: FastAPI):
@@ -71,10 +89,12 @@ def create_app(parts: Any, options: Options = Options()) -> FastAPI:
         ledger = shop.ledger(str(options.data / "ledger.sqlite3"))
         app.state.desk = Desk(shop, ledger, Shelf(options.keep), getattr(parts, "trouble", lambda: ""),
                               Numbers(options.data / "numbers.sqlite3", options.numbers), Patience(options.data / "patience.json"),
-                              Receipts(options.data / "receipts.sqlite3", options.receipts))
+                              Receipts(options.data / "receipts.sqlite3", options.receipts), options.retry_s)
+        await app.state.desk.start()
         if hasattr(parts, "warm_up"):
             await parts.warm_up()
         yield
+        app.state.desk.close()
         ledger.close()
         app.state.desk.numbers.close()
         app.state.desk.receipts.close()
@@ -96,11 +116,11 @@ def create_app(parts: Any, options: Options = Options()) -> FastAPI:
         return not options.staff_key or hmac.compare_digest((given or "").encode(), options.staff_key.encode())
 
     @app.get("/api/setup")
-    async def setup(to: str = "") -> dict[str, Any]:
+    async def setup(to: str = "", x_who: str = Header("")) -> dict[str, Any]:
         """What a customer's page needs. It has no password, so nothing else about the assistant is in it."""
-        a = team.get(to) or team.get("mava")
+        a, who = team.get(to) or team.get("mava"), await caller(x_who)
         return {"assistant": {**{k: a[k] for k in ("id", "name", "business", "base", "col", "c")}, "v": MEASURED[a["base"]]},
-                "orders": shop.orders_of(options.customer_id) if a["orders"] else [], "records": options.keep > 0, **parts.setup()}
+                "orders": shop.orders_of(who) if a["orders"] else [], "records": options.keep > 0, **parts.setup()}
 
     @app.post("/api/photo")
     async def photo(request: Request, x_call_key: str = Header("")) -> dict[str, Any]:
@@ -128,7 +148,11 @@ def create_app(parts: Any, options: Options = Options()) -> FastAPI:
         desk: Desk = app.state.desk
         if (kept := desk.receipts.get(key)) is None:
             raise HTTPException(404, "There is no receipt here. Receipts are deleted after a while.")
-        return show(kept, desk.ledger, lambda order: (shop.order_for(kept["customer"], order) or {}).get("item", ""))
+        try:
+            await shop.refresh(kept["customer"])
+        except StoreDown:
+            pass                           # the names of the items are missing then, the states are not
+        return show(kept, desk.ledger, lambda order: shop.order_for(kept["customer"], order) or {})
 
     @app.get("/staff")
     async def staff(request: Request, key: str | None = None) -> Response:
@@ -169,7 +193,7 @@ def create_app(parts: Any, options: Options = Options()) -> FastAPI:
     @app.get("/api/studio", dependencies=only)
     async def workspace() -> dict[str, Any]:
         return {"assistants": team.all(), "voices": [{"id": i, "name": n, "speaks": s, "v": v} for i, n, s, _, v in VOICES],
-                "customer": CUSTOMERS[options.customer_id], "orders": shop.orders_of(options.customer_id), **parts.setup()}
+                "customer": shop.name_of(sample) if sample else "", "orders": shop.orders_of(sample), **parts.setup()}
 
     @app.post("/api/assistants", dependencies=only)
     async def add(raw: dict[str, Any] = Body()) -> dict[str, Any]:
@@ -250,7 +274,7 @@ def create_app(parts: Any, options: Options = Options()) -> FastAPI:
                 wish = {**chosen, "speaks": parts.speaks_for(chosen)} if chosen else first
                 choice = {k: wish.get(k) if any(o["id"] == wish.get(k) and o["ready"] for o in known[k]) else default[k]
                           for k in ("hears", "thinks", "speaks")}
-                await LiveCall(ws, desk, parts, choice, options.customer_id, options.quiet_s, assistant=chosen or team.get("mava")).run()
+                await LiveCall(ws, desk, parts, choice, await caller(first.get("who")), options.quiet_s, assistant=chosen or team.get("mava")).run()
                 await ws.close()
         except (WebSocketDisconnect, RuntimeError, KeyError):
             pass                           # the caller is gone; LiveCall has cleaned up
@@ -272,7 +296,7 @@ def create_app(parts: Any, options: Options = Options()) -> FastAPI:
             while True:
                 e = protocol.from_client(await ws.receive_text())
                 if e and e["type"] == "approval.decide":
-                    desk.decide(e["action_id"], e["approve"], "staff")
+                    desk.later(desk.decide(e["action_id"], e["approve"], "staff"))       # goes on if this page closes
         except (WebSocketDisconnect, RuntimeError, KeyError):
             pass
         finally:

@@ -20,7 +20,7 @@ import httpx
 from src.control.providers import AllProvidersFailed, FallbackChain, ProviderError
 from src.control.session import Call, Say, View
 
-SPEECH = """You are {me}, the voice assistant of {business}, on a phone call with {name}, who is signed in.
+SPEECH = """You are {me}, the voice assistant of {business}, on a phone call with {name}.
 
 How you speak: like a calm, competent person on the phone. Put the answer in the first sentence. One or two short \
 sentences, then stop. If a result confirms one thing the caller said and contradicts another, say both. One question \
@@ -33,6 +33,14 @@ unpaid, "it is in transit" and "it was delivered on ...". Call get_order before 
 without announcing it. {refunds}
 
 {name}'s orders: {orders}. If it is unclear which one is meant, ask."""
+
+STRANGER = """You do not know yet who is calling, so you know nothing about any order. A name is not enough. If the caller wants \
+something about an order, {proof}"""
+NEED_NUMBER = "To look at an order, I need its order number first."
+BY_CODE = f"""say exactly this: {NEED_NUMBER} When you have it, call send_code with it, without announcing it: the store sends a code \
+to the customer, and the phone system checks it. Never ask for a password, an address or card details."""
+FROM_ACCOUNT = "To talk about an order, please open this call from your account in the store."
+BY_LINK = f"""say exactly this: {FROM_ACCOUNT} If they cannot do that, ask whether a colleague should help."""
 
 KNOWN = """What you know about {business}. When one of these sentences answers the question, say that sentence in the same \
 words, with its condition, and add nothing to it:
@@ -56,6 +64,10 @@ TOOLS = [
         "name": "request_refund",
         "description": "Ask a colleague to approve a full refund. Only after the caller clearly asked for their money back.",
         "parameters": {"type": "object", "properties": {"order_id": {"type": "string"}}, "required": ["order_id"]}}},
+    {"type": "function", "function": {
+        "name": "send_code", "description": "Send a code to the customer to whom this order belongs, so that the caller can prove who they are.",
+        "parameters": {"type": "object", "properties": {"order_id": {"type": "string", "description": "the order number that the caller said"}},
+                       "required": ["order_id"]}}},
     {"type": "function", "function": {
         "name": "get_person", "description": "Tell a colleague that this caller wants to talk to a person.",
         "parameters": {"type": "object", "properties": {}}}},

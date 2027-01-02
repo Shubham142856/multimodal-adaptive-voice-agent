@@ -5,7 +5,7 @@ const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.cr
 const STATE = {
   waiting: ['Waiting', 'A colleague still has to approve this refund. This page shows their decision as soon as it is made.'],
   approved: ['Approved', 'The refund is approved and on its way through the payment system.'], executing: ['Being checked', 'We are checking whether the money has gone out.'],
-  unknown: ['Being checked', 'We are checking whether the money has gone out.'], succeeded: ['Paid back', 'The money has been sent back the way you paid.'],
+  unknown: ['Being checked', 'We are checking whether the money has gone out.'], succeeded: ['Paid back', 'The store has paid the money back.'],
   refused: ['Declined', 'A colleague has declined this refund.'], failed: ['Not paid', 'The refund did not go through. Please contact us again.'],
 };
 const low = s => s.slice(0, 1).toLowerCase() + s.slice(1);

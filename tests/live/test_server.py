@@ -147,7 +147,7 @@ def test_a_refund_can_still_be_decided_after_the_caller_hung_up(client):
             action = until(ws, "approval.requested")["action_id"]
         staff.send_json({"type": "approval.decide", "action_id": action, "approve": True})
         desk = staff.receive_json()
-        while not desk["decided"]:
+        while not desk["decided"] or desk["decided"][0]["state"] == "executing":
             desk = staff.receive_json()
         assert desk["decided"][0]["state"] == "succeeded" and not desk["waiting"]
 

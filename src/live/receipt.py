@@ -20,6 +20,8 @@ from typing import Any, Callable
 
 from src.control.actions import State
 
+from .shop import money
+
 LARGEST, PHOTOS = 4_000_000, 6                   # bytes of a photo; photos in one call
 _MONTHS = "January February March April May June July August September October November December".split()
 
@@ -27,10 +29,6 @@ _MONTHS = "January February March April May June July August September October N
 def _day(v: Any) -> str:
     d = date.fromisoformat(str(v)[:10])
     return f"{d.day} {_MONTHS[d.month - 1]} {d.year}"
-
-
-def money(v: Any) -> str:
-    return f"${float(v):,.2f}"
 
 
 _SAYS: dict[str, tuple[str, Callable[[Any], str]]] = {
@@ -50,6 +48,7 @@ def told(log: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The facts behind the sentences that were said, order by order."""
     facts = {f["id"]: f for e in log if e["type"] == "tool.finished" for f in e["facts"] if f.get("trusted")}
     items = {f["subject"]: f["value"] for f in facts.values() if f["field"] == "item"}
+    paid_in = {f["subject"]: f["value"] for f in facts.values() if f["field"] == "currency"}
     heard, out = _heard(log), {}
     for e in log:
         if e["type"] in ("clause.cleared", "clause.replaced") and e["clause_id"] in heard:
@@ -57,7 +56,7 @@ def told(log: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 f = facts.get(c["fact"])
                 if f and f["field"] in _SAYS:
                     name, show = _SAYS[f["field"]]
-                    out.setdefault(f["subject"], {})[name] = show(f["value"])
+                    out.setdefault(f["subject"], {})[name] = show(f["value"]) if f["field"] != "total" else money(f["value"], paid_in.get(f["subject"], "USD"))
     return [{"order": s.removeprefix("order:"), "item": items.get(s, ""), "says": [[k, v] for k, v in x.items()]} for s, x in out.items()]
 
 
@@ -93,9 +92,9 @@ class Receipts:
         self._tidy()
         return id
 
-    def about_order(self, call: str, order_id: str) -> None:
+    def about_order(self, call: str, order_id: str, customer: str) -> None:
         """Photos that were sent before it was clear what they show."""
-        self._db.execute("UPDATE photos SET order_id = ? WHERE call = ? AND order_id = ''", (order_id, call))
+        self._db.execute("UPDATE photos SET order_id = ?, customer = ? WHERE call = ? AND order_id = ''", (order_id, customer, call))
 
     def photos(self, customer: str, order_id: str) -> list[str]:
         return [r[0] for r in self._db.execute("SELECT id FROM photos WHERE customer = ? AND order_id = ? ORDER BY at", (customer, order_id))]
@@ -115,7 +114,7 @@ def make(log: list[dict[str, Any]], photos: list[str], person: bool, **about: An
     return {**about, **r} if any(r.values()) else None
 
 
-def show(kept: dict[str, Any], ledger: Any, item_of: Callable[[str], str]) -> dict[str, Any]:
+def show(kept: dict[str, Any], ledger: Any, order_of: Callable[[str], dict[str, Any]]) -> dict[str, Any]:
     """What the caller sees today. No internal number is in it."""
     refunds = []
     for x in kept["refunds"]:
@@ -123,7 +122,7 @@ def show(kept: dict[str, Any], ledger: Any, item_of: Callable[[str], str]) -> di
             state = ledger.get(x["action_id"]).state
         except KeyError:
             continue
-        refunds.append({"order": x["order"], "item": item_of(x["order"]), "amount": money(x["amount"]),
+        refunds.append({"order": x["order"], "item": order_of(x["order"]).get("item", ""), "amount": money(x["amount"], order_of(x["order"]).get("currency", "USD")),
                         "state": "waiting" if state is State.PROPOSED else state.value, "proof": ledger.history(x["action_id"])[-1]["hash"][:12]})
     return {"at": kept["at"], "assistant": kept["assistant"], "refunds": refunds, "told": kept["told"], "photos": len(kept["photos"]), "person": kept["person"]}
 

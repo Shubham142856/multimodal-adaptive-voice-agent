@@ -1,0 +1,4 @@
+order_id,customer_id,item,total,currency,payment,marked_as,status,delivered_on,arrives_on,refunded
+K100,7,Cotton saree,2499.00,INR,captured,paid,delivered,2026-12-28,,0
+K215,7,Steel bottle,599,INR,captured,paid,in_transit,,2027-01-05,
+K330,8,Wall clock,900,INR,captured,paid,delivered,2026-12-30,,0

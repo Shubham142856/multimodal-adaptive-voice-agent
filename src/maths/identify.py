@@ -179,3 +179,15 @@ def _readings(run: list[str]) -> list[str]:
     if len(run) > 1 and run[-1] in _TEEN_WORDS and len(unit := _DIGITS.get(run[-2]) or _SOUNDS.get(run[-2], "")) == 1:
         ways.append(tens(run[:-2]) + "1" + unit)
     return list(dict.fromkeys(ways))
+
+
+def spelled(text: str) -> str:
+    """The digits in a run of spoken numbers: "four eighty two, nine ten" is 482910, "double eight" is 88."""
+    words, run = re.findall(r"[a-z]+|\d+", text.lower()), []
+    for i, w in enumerate(words):
+        times = {"double": 2, "triple": 3}.get(words[i - 1] if i else "", 1)
+        if w in _DIGITS or w.isdigit() or run and w in ("oh", "o"):
+            run += [w] * times
+        elif w not in ("double", "triple") and run:
+            break
+    return _readings(run)[0] if run else ""

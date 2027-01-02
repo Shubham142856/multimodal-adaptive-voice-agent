@@ -86,7 +86,7 @@ async function ring(withMic) {
   $('start').disabled = $('typing').disabled = true; set($('sorry'), ''); const line = new Live(); set($('me'), 'You');
   $('mute').hidden = !withMic; $('mute').setAttribute('aria-pressed', false); label($('mute'), 'mic', 'Mute'); $('photo').disabled = false; label($('photo'), 'camera', 'Add a photo'); $('person').disabled = false; label($('person'), 'person', 'Talk to a person');
   on = line; view('call'); if (!withMic) $('text').focus();
-  try { await line.open(withMic, { assistant: who.id }); } finally { $('start').disabled = $('typing').disabled = false; }
+  try { await line.open(withMic, { assistant: who.id, ...(proof && { who: proof }) }); } finally { $('start').disabled = $('typing').disabled = false; }
 }
 
 /* ── a finished call: the same picture, moved by hand ──────────────────── */
@@ -166,8 +166,9 @@ addEventListener('resize', () => { lights.fit(); shown = -1; drawn = ''; });
 
 /* ── what can this server do? ──────────────────────────────────────────── */
 
-const to = new URLSearchParams(location.search).get('to') || '';
-try { const r = await fetch('api/setup?to=' + encodeURIComponent(to)); if (r.ok) setup = await r.json(); } catch { }
+const to = new URLSearchParams(location.search).get('to') || '', proof = new URLSearchParams(location.hash.slice(1)).get('who') || '';
+if (proof) history.replaceState(null, '', location.pathname + location.search);          // it opens somebody's orders, so it does not stay in the address
+try { const r = await fetch('api/setup?to=' + encodeURIComponent(to), proof ? { headers: { 'X-Who': proof } } : {}); if (r.ok) setup = await r.json(); } catch { }
 if (setup) { who = setup.assistant; $('sample').hidden = who.id !== 'mava'; }
 room.start(); lights.start($('stage')); paintWho();
 const orders = setup?.orders || []; $('own').hidden = !orders.length; $('orders').replaceChildren(...orders.map(o => make('li', {}, make('b', { textContent: o.order_id }), make('span', { textContent: o.note }))));

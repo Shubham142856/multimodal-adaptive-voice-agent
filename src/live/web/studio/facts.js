@@ -2,9 +2,11 @@
    so anyone can see that a claim comes from a record. Used by the customers' page and by the studio. */
 
 const day = v => /^\d{4}-\d\d-\d\d/.test(v) ? new Date(v.slice(0, 10) + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }) : v;
+const SIGNS = { USD: '$', INR: '₹', EUR: '€', GBP: '£' };
+export const money = (v, currency = 'USD') => (SIGNS[currency] ?? currency + ' ') + Number(v).toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const SAYS = { waiting: 'waiting for approval', succeeded: 'paid back', refused: 'declined', unknown: 'checking', executing: 'checking' };
 const FACTS = {
-  order_id: ['Order'], item: ['Item'], total: ['Price', v => '$' + Number(v).toFixed(2)], payment: ['Payment', v => ({ captured: 'received' })[v] || v],
+  order_id: ['Order'], item: ['Item'], total: ['Price', (v, call) => money(v, call.facts.get('currency')?.value)], payment: ['Payment', v => ({ captured: 'received' })[v] || v],
   order_payment_flag: ['The order says'], status: ['Delivery', v => v.replace('_', ' ')], delivered_on: ['Delivered', day], arrives_on: ['Arrives', day], refund: ['Refund', v => SAYS[v] || v],
 };
 /* "delivered" and "delivered on 26 December" are one fact to a reader */
@@ -16,7 +18,7 @@ export class Facts {
     const want = Object.keys(FACTS).filter(f => call.facts.has(f) && f !== spare(call)).slice(0, most);
     for (const [f, b] of this.boxes) if (!want.includes(f)) { b.box.remove(); this.boxes.delete(f); }
     want.forEach((f, i) => {
-      let b = this.boxes.get(f); const v = call.facts.get(f), text = String((FACTS[f][1] || String)(v.value));
+      let b = this.boxes.get(f); const v = call.facts.get(f), text = String((FACTS[f][1] || String)(v.value, call));
       if (!b) { const box = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = FACTS[f][0]; box.append(dt, dd); this.boxes.set(f, b = { box, dd }); }
       b.id = v.id; if (b.dd.textContent !== text) b.dd.textContent = text; if (this.el.children[i] !== b.box) this.el.insertBefore(b.box, this.el.children[i] || null);
     });

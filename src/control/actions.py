@@ -166,8 +166,8 @@ class ActionLedger:
             self._log(aid, "proposed", "agent", clean)
         return self.get(aid)
 
-    def pending(self) -> list[Action]:
-        rows = self._db.execute("SELECT id FROM actions WHERE state=? ORDER BY changed_at", (State.PROPOSED,))
+    def pending(self, state: State = State.PROPOSED) -> list[Action]:
+        rows = self._db.execute("SELECT id FROM actions WHERE state=? ORDER BY changed_at", (state,))
         return [self.get(r["id"]) for r in rows.fetchall()]
 
     # ── a human decides ─────────────────────────────────────────────────────
@@ -199,6 +199,15 @@ class ActionLedger:
     # ── execute once ────────────────────────────────────────────────────────
 
     def execute(self, action_id: str, token: str, run: Execute) -> Action:
+        args, key = self.begin(action_id, token)
+        try:
+            outcome = run(args, key)
+        except Exception as e:           # no answer is not the same as "no"
+            outcome = Outcome(State.UNKNOWN, {"reason": f"{type(e).__name__}: {e}"})
+        return self.finish(action_id, outcome)
+
+    def begin(self, action_id: str, token: str) -> tuple[dict[str, str], str]:
+        """Checks everything and uses the approval up. Whoever gets the arguments and the key has to pay and then call ``finish``."""
         with self._tx():
             row = self._row(action_id)
             packed, state = row["args"], State(row["state"])
@@ -219,10 +228,9 @@ class ActionLedger:
         except PolicyRefusal as e:
             self._finish(action_id, Outcome(State.REFUSED, {"reason": str(e)}))
             raise
-        try:
-            outcome = run(args, self.key(action_id))
-        except Exception as e:           # no answer is not the same as "no"
-            outcome = Outcome(State.UNKNOWN, {"reason": f"{type(e).__name__}: {e}"})
+        return args, self.key(action_id)
+
+    def finish(self, action_id: str, outcome: Outcome) -> Action:
         return self._finish(action_id, outcome)
 
     def reconcile(self, action_id: str, lookup: Lookup) -> Action:
