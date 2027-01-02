@@ -117,3 +117,14 @@ export class Call {
   played(c, T) { let s = 0; for (const p of this.plays) if (p.clause_id === c.id) s += clamp(T - p.t, 0, p.ms); return s; }
   get latest() { return this.turns.at(-1); }
 }
+
+/* ── waiting ── */
+
+const PARTS = [['noticing that the caller had finished', ['turn_ended']], ['writing down the words', ['stt_final']], ['finding and checking the answer', ['llm_first_token', 'clause_ready', 'gate_passed']], ['making the voice', ['tts_first_audio', 'playback_started']]];
+/* What a wait consisted of. Work that ran while another part was still going cost nobody time, so it counts as zero. numbers.py does the same. */
+export function waitParts(stages) {
+  let at = 0, reached = 0;
+  return PARTS.map(([name, marks]) => { let cost = 0; for (const m of marks) if (m in stages) { at += stages[m]; cost += Math.max(0, at - reached); reached = Math.max(reached, at); } return [name, cost]; });
+}
+/* "after 1.4 s, most of it making the voice" */
+export function waited(trace) { const p = waitParts(trace.stages).sort((a, b) => b[1] - a[1])[0]; return `after ${(trace.wait_ms / 1000).toFixed(1)}\u00a0s, most of it ${p[0]}`; }

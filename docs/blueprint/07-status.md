@@ -40,7 +40,17 @@ Without `GROQ_API_KEY` another model that has a key answers, or Ollama.
 | Try a call | Call it with the microphone or by typing, as a customer with three orders |
 | Live | The call while it happens: who speaks, the four steps, each word when it is heard, and refunds to decide |
 | Live, as a colleague | Listen in, whisper to the assistant, take the call, give it back |
-| Calls | The last 12 calls with both voices, a picture of the sound, and what was done. Kept in memory until the server stops. |
+| Calls | The last 12 calls with both voices, a picture of the sound, what was done, and how long each answer took. Kept in memory until the server stops. |
+| Analytics | Calls over time and how many needed a person, waits against the goal of 1.5 s, where the wait goes, when people call, refunds, each assistant. Every chart is also a table and a spreadsheet. |
+
+The customers' call page has the same look since 2 January 2027, and each assistant has an address of its own (`/?to=` and its id).
+It shows the words in large type and the facts of the order. Which models answer, and what was held back, is shown in the studio only.
+
+**What Analytics counts.** One row per finished call in `data/live/numbers.sqlite3`: when, how long, which assistant, whether a
+person was needed, the parts of each wait, lookups, interruptions, refunds and held-back sentences. No names, no words, no sound.
+Rows are deleted after 400 days (`LIVE_KEEP_NUMBERS`). "Needed a person" means that the caller asked for one or a colleague took
+the call. A refund alone does not count, although a colleague decides it. "9 of 10 within" appears from ten answers on, because
+it means nothing with fewer. With a year of invented calls (1,193) the report takes about 20 ms.
 
 What was sample data in the uploaded files is now the engine. The light forms (`stage.js`, `people.js`) were used as they were.
 
@@ -80,7 +90,7 @@ On a cloud machine without a graphics card. "Wait" is from the caller's last sou
 | First sound, Kokoro on this computer | 0.8 s, before this round 1.65 s |
 | Sentences nothing proves, and that were spoken | 0 of 30 (95% interval 0 to 11%), the sentences are not new to the gate |
 | Harmless sentences held back | 2 of 30 (2 to 21%), not new either |
-| Automated tests | 671 pass |
+| Automated tests | 696 pass |
 | Problems of the audit | 6 of 23 fixed: all that allowed refunds or approvals without permission |
 
 Fewer than 50 answers were timed, so there is no p95. The goal of phase 2, a median of 1.5 s over 50 turns, is not proven yet.
@@ -101,6 +111,7 @@ Each of these was found by using the system, and most of them passed all tests b
 | "What was the order number again?" was answered with "I can't confirm that yet." | The same call | A number may be said together with the item it belongs to. This also stopped "Your kettle is order B207", which is another item's number and was spoken before. | Let a small model judge unclear sentences. Slower, and measured as unsafe unless it is strict. |
 | The studio did not notice the end of a call. | Watching one | The server closes the line once the recording is ready. | Ask every second |
 | A refund that a colleague declined was shown as "refused by the rules". | Reading the screen in a test | One word that is true in both cases: declined. | Record who decided in the event |
+| Analytics said that a call "went without a person" although a colleague had approved its refund. | Reading the screen after a real call | It says what was counted: the call stayed with the assistant. | Count approvals as help too, which hides how often callers ask for a person |
 | Waits looked longer than they are. | Scores of the turn model on 200 recordings | The model is unsure about synthetic test callers (92% right, against 97% for people), so it waits longer. | None. Time with people. |
 
 **An experiment that did not work.** The hosted voice makes a whole request before it sends any sound. So the first part of a

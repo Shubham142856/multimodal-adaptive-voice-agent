@@ -1,198 +1,163 @@
-import { Call, clamp } from './call.js';
-import { Tape } from './tape.js';
+/* The customers' page: one button, then the call. It uses the look and the light forms of the studio, and shows a customer
+   three things: the words in large type, what is on record about the order, and how long an answer takes.
+
+   ../?to=<id of an assistant> opens the page of that assistant; without it, the first one answers.
+   What an assistant wanted to say and was not allowed to is shown in the studio, not here. */
+
+import { Call, waitParts } from './call.js';
 import { Recording } from './audio.js';
-import { Line } from './line.js';
+import { Feed, Mine } from './studio/feed.js';
+import { Picture } from './studio/picture.js';
+import { COL, Lights, ico, isDark, moment, printOf, room, shape, still } from './studio/lights.js';
+import { Facts } from './studio/facts.js';
 
-const $ = id => document.getElementById(id), body = document.body;
+const $ = id => document.getElementById(id), body = document.body, bound = (x, a, b) => Math.min(b, Math.max(a, x));
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-const set = (e, v) => { if (e.textContent !== v) e.textContent = v; };
-const stamp = t => `${Math.floor(t / 60000)}:${String(Math.floor(t / 1000) % 60).padStart(2, '0')}`;
-const day = v => /^\d{4}-\d\d-\d\d/.test(v) ? new Date(v.slice(0, 10) + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }) : v;
+const set = (e, v) => { if (e.textContent !== v) e.textContent = v; }, label = (e, sign, text) => { if (e.dataset.now !== text) { e.dataset.now = text; e.innerHTML = ico(sign); e.append(text); } };
+const stamp = t => `${Math.floor(t / 60000)}:${String(Math.floor(t / 1000) % 60).padStart(2, '0')}`, secs = ms => (ms / 1000).toFixed(1) + '\u00a0s';
 
-const tape = new Tape($('tape')), idle = new Call();
-let setup = null;        // what this server can do; null when the page runs without one
-let call = idle, T = 0, live = null, replay = null;
-const view = v => { body.dataset.view = v; shown = -1; };
+/* who answers; the sample call was recorded with this one */
+const MAVA = { id: 'mava', name: 'Mava', business: 'the store', base: 'abby', col: 'blue', v: { f0: 215.1, rate: 4.7, hnr: 16, life: 4, warm: -.3, open: .6 } };
+let setup = null, who = MAVA;         // setup is what this server can do; null when the page runs without one
+let on = null;                        // the call on the screen: live, or a finished one that is looked at again
+const lights = new Lights({ man: id => id === who.id ? who : null, v: m => m.v, call: () => on }), facts = new Facts($('facts'));
+
+/* One form, two places. It flies from one to the other when the element that carries its id changes. */
+function view(v) {
+  body.dataset.view = v; const calling = v !== 'before';
+  for (const [e, name, yes] of [['big', 'core', !calling], ['far', 'core', calling], ['caller', 'head', calling], ['stream', 'stream', calling]]) yes ? $(e).dataset[name] = name === 'core' ? who.id : '' : delete $(e).dataset[name];
+  $('far').dataset.k = .34; shown = -1; lights.wire.ring = -2; scrollTo(0, 0);
+}
+function paintWho() {
+  document.title = `Talk to ${who.name}`; set($('brand'), who.name); set($('name'), who.name); set($('business'), who.business);
+  set($('title'), `Talk to ${who.name}`); set($('sub'), `${who.name} is the automated assistant of ${who.business}. Just speak, and interrupt whenever you like. You can ask for a person at any time.`);
+  $('text').placeholder = 'You can also type'; $('text').setAttribute('aria-label', `Type to ${who.name}`); tint();
+}
+const tint = () => { $('light').innerHTML = ico(isDark() ? 'sun' : 'moon'); document.documentElement.style.setProperty('--call', COL[who.col][isDark() ? 0 : 1]); };
 
 /* ── the words ─────────────────────────────────────────────────────────── */
 
-const FACTS = {
-  order_id: ['Order'], item: ['Item'], total: ['Price', v => '$' + Number(v).toFixed(2)], payment: ['Your payment', v => ({ captured: 'received' })[v] || v],
-  order_payment_flag: ['The order says'], status: ['Delivery', v => v.replace('_', ' ')], delivered_on: ['Delivered', day], arrives_on: ['Arrives', day],
-  refund: ['Refund', v => ({ waiting: 'waiting for approval', succeeded: 'paid back', refused: 'declined', unknown: 'checking', executing: 'checking', none: 'none' })[v] || v],
-};
-let shown = -1, shownCall = null, words = [], boxes = {};
-
-/* The largest size at which the text still fits the space that belongs to it. */
-function fit(el, room) {
-  const top = clamp(innerWidth * .052, 30, 78);
-  for (let s = top; ; s *= .88) { el.style.fontSize = s + 'px'; if (s < 21 || el.offsetHeight <= room) return; }
-}
+let shown = -1, shownCall = null, words = [];
+/* The largest size at which both sides of the exchange fit. */
+function fit() { const box = $('words'); for (let s = bound(innerWidth * .046, 30, 62); ; s *= .9) { box.style.setProperty('--s', s + 'px'); if (s < 19 || box.scrollHeight <= box.clientHeight + 1) return; } }
 
 function write() {
-  shown = call.version; shownCall = call; body.dataset.floor = call.floor;
-  const turn = call.latest, mava = $('mava'), you = $('you'), h = tape.h, agentTurn = [...call.turns].reverse().find(t => t.clauses.length);
-  const asked = call.partial || [...call.turns].reverse().find(t => t.text)?.text;
-  if (body.dataset.view !== 'before') {
-    you.classList.toggle('live', !!call.partial);
-    set(you, asked || (call.problem ? '' : ' ')); if (call.problem) set(you, call.problem);
-  }
-  const room = share => h * share - tape.hill - 50 - document.querySelector('header').offsetHeight;     // between the top line and the hill
-  fit(you, room(.62));
-  you.style.setProperty('--shrink', clamp(room(.38) / Math.max(1, you.offsetHeight), Math.min(1, 17 / parseFloat(you.style.fontSize)), 1));
-
+  const call = on.call, turn = call.latest, answer = call.turns.findLast(t => t.clauses.length), mava = $('mava'); shown = call.version; shownCall = call;
+  set($('you'), call.partial || call.turns.findLast(t => t.text)?.text || ''); $('you').classList.toggle('live', !!call.partial);
   words = []; mava.replaceChildren();
-  const show = agentTurn && (agentTurn === turn || !turn.text || !turn.clauses.length) ? agentTurn : null;
-  for (const c of show?.clauses || []) {
-    for (const w of c.words) {
-      const claim = c.claims.find(a => w.ch + w.w.length > a.start && w.ch < a.end && a.fact), s = make('span', { textContent: w.w });
-      if (claim) s.dataset.fact = claim.fact;
-      if (w.w) mava.append(s, ' '); words.push({ s, c, at: w.at, fact: claim?.fact, cut: show.cut });
-    }
-    if (c.draft) mava.append(make('s', { textContent: c.draft }), make('small', { textContent: 'Written, but not said. Nothing on record proves it.' }));
-  }
-  const facts = $('facts'), want = Object.keys(FACTS).filter(f => call.facts.has(f)).slice(0, innerWidth < 560 ? 6 : 8);
-  for (const f of Object.keys(boxes)) if (!want.includes(f)) { boxes[f].box.remove(); delete boxes[f]; }
-  want.forEach((f, i) => {
-    const b = boxes[f] ??= (() => { const dd = make('dd'), box = make('div', {}, make('dt', { textContent: FACTS[f][0] }), dd); return { box, dd }; })();
-    const v = call.facts.get(f); b.id = v.id; set(b.dd, String((FACTS[f][1] || String)(v.value))); if (facts.children[i] !== b.box) facts.insertBefore(b.box, facts.children[i] || null);
+  const show = answer && !call.partial && (answer === turn || !turn.text) ? answer : null;
+  for (const c of show?.clauses || []) c.words.forEach((w, i) => {
+    if (!w.w) return; const s = make('span', { className: 'w off', textContent: w.w }), look = /"(.*)"/.exec(shape(c.complete && on.clips.get(c.id), w.at, c.words[i + 1]?.at ?? c.ms, w.w)); if (look) s.style.cssText = look[1];
+    mava.append(s, ' '); words.push({ s, c, at: w.at, cut: show.cut });
   });
-  fit(mava, h * .62 - tape.hill - facts.offsetHeight - 78);
+  body.dataset.floor = call.floor; facts.show(call, innerWidth < 560 ? 6 : 8); fit(); light();
 }
-
 function light() {
-  const done = new Map(), now = new Set();
-  for (const w of words) {
-    if (!done.has(w.c)) done.set(w.c, call.played(w.c, T));
-    const said = done.get(w.c) > w.at; w.s.classList.toggle('said', said); w.s.classList.toggle('cut', !said && T > w.cut);
-    if (said && w.fact && done.get(w.c) < w.at + 1900) now.add(w.fact);
-  }
-  for (const b of Object.values(boxes)) b.box.classList.toggle('hit', now.has(b.id));
+  const T = on.clock(), done = new Map();
+  for (const w of words) { if (!done.has(w.c)) done.set(w.c, on.call.played(w.c, T)); const said = done.get(w.c) > w.at; w.s.classList.toggle('off', !said); w.s.classList.toggle('gone', !said && T > w.cut); }
+  facts.light(on.call, T);
+  const t = on.call.turns.findLast(t => t.wait), wait = t?.wait, open = wait && wait.b === null && t.cut > T && !on.over; let say = '';
+  if (open && T - wait.a > 300) say = secs(T - wait.a); else if (wait?.b > wait?.a) say = `Answered after ${secs(t.trace?.wait_ms ?? wait.b - wait.a)}`;
+  set($('wait'), say); set($('state'), on.problem && on.call.state === 'Connected' ? on.problem : on.call.state);
 }
 
 /* ── one loop draws everything ─────────────────────────────────────────── */
 
-function frame(clock) {
-  requestAnimationFrame(frame);
-  if (live) live.tick();
-  if (replay) replay.tick();
-  tape.size();
-  const before = body.dataset.view === 'before', base = tape.settle(before ? 'caller' : call.floor, clock, before ? tape.h - $('orders').offsetHeight - (innerWidth < 560 ? 40 : 60) : undefined);
-  document.querySelector('.you').style.transform = `translateY(${Math.round((base - (before ? 34 : tape.hill + 42)) * 2) / 2}px)`;
-  document.querySelector('.mava').style.transform = `translateY(${Math.round((base + tape.hill + 30) * 2) / 2}px)`;
-  if (shown !== call.version || shownCall !== call) write();
-  light(); tape.draw(call, T);
-  set($('state'), before ? 'Not on a call' : call.state);
+function frame(now) {
+  requestAnimationFrame(frame); if (document.hidden) { lights.last = now; return; }
+  const dt = lights.tick(now);
+  if (on) { on.tick(); if (on) { if (shown !== on.call.version || shownCall !== on.call) write(); else light(); } }
+  lights.draw(dt);
 }
+setInterval(() => { if (document.hidden) on?.tick(); }, 250);          // a hidden tab draws nothing, but a call in it goes on
 
 /* ── a live call ───────────────────────────────────────────────────────── */
 
-class Live extends Line {
-  async start(withMic) {
-    call = this.call; T = 0; view('call');
-    await this.open(withMic, { hears: $('hears')?.value, thinks: $('thinks')?.value, speaks: $('speaks')?.value });
-  }
-  deaf(e) {
-    call.problem = e.name === 'NotAllowedError' ? 'The browser blocked the microphone. You can type instead.' : 'No microphone found. You can type instead.';
-    $('mute').hidden = true; call.version++; $('text').focus();
-  }
-  tick() { T = this.clock(); super.tick(); }
+class Live extends Mine {
+  live = true;
+  constructor() { super({ event: (_, e) => { if (e.type === 'deaf') { this.problem = this.noMic; $('mute').hidden = true; $('text').focus(); } } }); this.assistant = who; }
   ended(rec, why) {
-    live = null; $('mute').hidden = false;
-    if (this.log.some(e => e.type === 'play')) review(rec, why); else { call = idle; view('before'); set($('you'), why === 'Call ended' ? ask() : why + '. Please try again.'); }
+    on = null; if (rec.log.some(e => e.type === 'play')) return review(rec);
+    view('before'); set($('sorry'), why === 'Call ended' ? '' : why + '. Please try again.');
   }
+}
+async function ring(withMic) {
+  $('start').disabled = $('typing').disabled = true; set($('sorry'), ''); const line = new Live(); set($('me'), 'You');
+  $('mute').hidden = !withMic; $('mute').setAttribute('aria-pressed', false); label($('mute'), 'mic', 'Mute'); $('person').disabled = false; label($('person'), 'person', 'Talk to a person');
+  on = line; view('call'); if (!withMic) $('text').focus();
+  try { await line.open(withMic, { assistant: who.id }); } finally { $('start').disabled = $('typing').disabled = false; }
 }
 
 /* ── a finished call: the same picture, moved by hand ──────────────────── */
 
-class Replay {
-  constructor(rec, title) { this.rec = rec; this.title = title; this.playing = false; this.seek(0); }
+class Replay extends Feed(class { }) {
+  T = 0; playing_ = false; clock = () => this.T; assistant = who;
+  constructor(rec) {
+    super(); this.rec = rec; this.d = rec.end; this.log = [...rec.log].sort((a, b) => a.t - b.t); this.callerPic = Picture.of(rec.caller.pcm, rec.caller.rate, rec.caller.from);
+    for (const [id, c] of rec.clips) this.clips.set(id, Picture.of(c.pcm, c.rate));
+    this.sound = { d: rec.end, caller: this.callerPic, clips: this.clips, plays: this.log.filter(e => e.type === 'play' && this.clips.has(e.clause_id)) }; this.seek(0);
+  }
   seek(t) {
-    T = clamp(t, 0, this.rec.end);
-    if (!this.call || T < this.at) { this.call = new Call(this.rec.caller.track); this.next = 0; this.log = [...this.rec.log].sort((a, b) => a.t - b.t); }
-    while (this.next < this.log.length && this.log[this.next].t <= T) {
-      const e = this.log[this.next++]; this.call.apply(e);
-      if (e.type === 'agent.audio') { const clip = this.rec.clips.get(e.clause_id); if (clip) this.call.sound(e.clause_id, clip.env); }
-    }
-    this.at = T; call = this.call;
+    t = bound(t, 0, this.d); if (!this.call || t < this.T) { this.call = new Call(this.rec.caller.track); this.next = 0; } this.T = t;
+    while (this.next < this.log.length && this.log[this.next].t <= t) { const e = this.log[this.next++]; this.call.apply(e); if (e.type === 'agent.audio') { const clip = this.rec.clips.get(e.clause_id); if (clip) { this.call.sound(e.clause_id, clip.env); this.call.clauses.get(e.clause_id).complete = true; } } }
   }
-  play() { if (T >= this.rec.end - 50) this.seek(0); this.rec.play(T); this.playing = true; }
-  pause() { this.rec.stop(); this.playing = false; }
-  tick() {
-    if (this.playing) { this.seek(this.rec.now()); if (T >= this.rec.end) this.pause(); }
-    $('seek').value = T; $('seek').style.setProperty('--p', 100 * T / this.rec.end + '%'); set($('clock'), stamp(T));
-    set($('play'), this.playing ? 'Pause' : T >= this.rec.end - 50 ? 'Play again' : T ? 'Continue' : 'Play it back');
-  }
+  play() { if (this.T >= this.d - 50) this.seek(0); this.rec.play(this.T); this.playing_ = true; }
+  pause() { this.rec.stop(); this.playing_ = false; }
+  tick() { if (this.playing_) { this.seek(this.rec.now()); if (this.T >= this.d) this.pause(); } player(this); }
 }
-
-const STAGES = [['noticing you had finished', ['turn_ended']], ['writing down your words', ['stt_final']], ['composing and checking the answer', ['llm_first_token', 'clause_ready', 'gate_passed']], ['the voice', ['tts_first_audio', 'playback_started']]];
-/* Work that ran while another part was still going cost the caller nothing, so it counts as zero. */
-function parts(stages) {
-  const order = STAGES.flatMap(s => s[1]), cost = {}; let at = 0, reached = 0;
-  for (const m of order) if (m in stages) { at += stages[m]; cost[m] = Math.max(0, at - reached); reached = Math.max(reached, at); }
-  return STAGES.map(([name, marks]) => [name, marks.reduce((s, m) => s + (cost[m] || 0), 0)]).filter(p => p[1] >= 20);
+let drawn = '';
+function player(r) {
+  const p = $('print'), k = r.T / r.d, key = [Math.round(k * p.clientWidth / 4), p.clientWidth, isDark()].join(); label($('play'), r.playing_ ? 'pause' : 'play', r.playing_ ? 'Pause' : 'Play'); set($('clock'), `${stamp(r.T)} of ${stamp(r.d)}`);
+  p.lastElementChild.style.transform = `translateX(${k * p.clientWidth}px)`; if (drawn === key) return; drawn = key;
+  printOf(p.firstElementChild, f => moment(r.sound, f, lights.tmp), k, 9, 4, who.col); p.setAttribute('aria-valuemax', Math.round(r.d / 1000)); p.setAttribute('aria-valuenow', Math.round(r.T / 1000)); p.setAttribute('aria-valuetext', stamp(r.T));
 }
+/* move to a place, and go on playing if it was playing */
+function jump(t) { const r = on, was = r.playing_; r.pause(); r.seek(t); if (was) r.play(); }
 
-function review(rec, title, autoplay) {
-  replay = new Replay(rec, title); $('seek').max = rec.end; if (!autoplay) replay.seek(rec.end); view('after');
-  const whole = new Call(); for (const e of [...rec.log].sort((a, b) => a.t - b.t)) whole.apply(e);
-  const list = whole.turns.filter(t => t.text || t.clauses.length), waits = list.filter(t => t.trace).map(t => t.trace.wait_ms).sort((a, b) => a - b), stopped = [...whole.clauses.values()].filter(c => c.draft).length;
-  const mid = waits.length ? (waits[(waits.length - 1) >> 1] + waits[waits.length >> 1]) / 2000 : 0;
-  set($('after-title'), (waits.length ? `${rec.about?.assistant?.name || setup?.agent || 'Mava'} usually answered after ${mid.toFixed(1)} seconds` : 'The call, as text') + (stopped ? ` and held back ${stopped > 1 ? stopped : 'one'} of its own sentences.` : '.'));
+function review(rec, play) {
+  drawn = ''; on = new Replay(rec); if (!play) on.seek(rec.end); view('after');
+  const whole = new Call(); for (const e of on.log) whole.apply(e); const list = whole.turns.filter(t => t.text || t.clauses.some(c => c.text || c.person));
+  const waits = list.filter(t => t.trace).map(t => t.trace.wait_ms).sort((a, b) => a - b), n = waits.length, mid = n && (waits[n - 1 >> 1] + waits[n >> 1]) / 2;
+  set($('after-title'), n ? `${who.name} usually answered after ${(mid / 1000).toFixed(1)} seconds` : 'The call, as text');
   $('exchanges').replaceChildren(...list.map(t => {
-    const start = t.wait?.a ?? rec.log.find(e => e.type === 'play' && whole.clauses.get(e.clause_id)?.turn === t.id)?.t ?? 0;
-    const at = make('button', { className: 'at', textContent: stamp(start) }); at.onclick = () => { const on = replay.playing; replay.pause(); replay.seek(Math.max(0, start - 2500)); if (on) replay.play(); scrollTo({ top: 0, behavior: 'smooth' }); };
-    const words = make('div'), wait = make('div', { className: 'wait' });
-    if (t.text) words.append(make('p', { className: 'asked', textContent: t.text }));
-    for (const c of t.clauses) if (c.draft) words.append(make('s', { textContent: c.draft }));
-    words.append(make('p', { className: 'said', textContent: t.clauses.map(c => c.text).filter(Boolean).join(' ') + (t.cut < Infinity && t.clauses.length ? ' (interrupted)' : '') }));
-    if (t.trace) {
-      const p = parts(t.trace.stages), most = Math.max(...p.map(x => x[1]));
-      wait.append(make('b', { textContent: (t.trace.wait_ms / 1000).toFixed(1) + ' s' }), make('div', { className: 'parts' }, ...p.map(([, ms]) => { const i = make('i', { className: ms === most ? 'longest' : '' }); i.style.flex = ms; return i; })),
-        make('p', { textContent: 'Most of it was ' + p.find(x => x[1] === most)[0] + `, ${(most / 1000).toFixed(1)}\u00a0s.` }));
-    }
-    return make('li', {}, at, words, wait);
+    const start = t.wait?.a ?? on.log.find(e => e.type === 'play' && whole.clauses.get(e.clause_id)?.turn === t.id)?.t ?? 0, at = make('button', { className: 'at num', type: 'button', textContent: stamp(start) }), said = make('div'), wait = make('div', { className: 'took' });
+    at.onclick = () => { jump(Math.max(0, start - 2500)); scrollTo({ top: 0, behavior: still ? 'instant' : 'smooth' }); }; at.setAttribute('aria-label', `Go to ${stamp(start)}`);
+    if (t.text) said.append(make('p', { className: 'asked', textContent: t.text }));
+    const text = t.clauses.map(c => c.text || (c.person ? 'A colleague talked here.' : '')).filter(Boolean).join(' '); if (text) said.append(make('p', { textContent: text + (t.cut < Infinity ? ' (interrupted)' : '') }));
+    if (t.trace) { const p = waitParts(t.trace.stages), most = Math.max(...p.map(x => x[1])); wait.append(make('b', { textContent: secs(t.trace.wait_ms) }), make('div', { className: 'parts', ariaHidden: 'true' }, ...p.filter(x => x[1] >= 20).map(x => { const i = make('i', { className: x[1] === most ? 'longest' : '' }); i.style.flex = x[1]; return i; })), make('span', { className: 'small', textContent: `mostly ${p.find(x => x[1] === most)[0]}` })); }
+    return make('li', {}, at, said, wait);
   }));
-  $('after').hidden = false; if (autoplay) replay.play();
+  if (play) on.play();
 }
 
 /* ── buttons ───────────────────────────────────────────────────────────── */
 
-const ask = () => `Ask ${setup?.agent || 'Mava'} about one of these orders.`;
-const reset = () => { replay?.pause(); replay = null; call = idle; T = 0; $('after').hidden = true; view('before'); set($('you'), ask()); };
-$('start').onclick = async () => { $('start').disabled = true; live = new Live(); try { await live.start(!setup?.typing_only); } finally { $('start').disabled = false; } };
-$('sample').onclick = async () => { $('sample').disabled = true; try { review(await Recording.fromFile('sample-call.json'), 'Sample call', true); } finally { $('sample').disabled = false; } };
-$('end').onclick = () => live?.hangUp();
-$('mute').onclick = () => { const m = live.mic.muted = !live.mic.muted; $('mute').setAttribute('aria-pressed', m); set($('mute'), m ? 'Unmute' : 'Mute'); };
-$('person').onclick = () => live?.send('person.wanted');
-$('type').onsubmit = e => { e.preventDefault(); const text = $('text').value.trim(); if (text && live) { live.send('caller.typed', { text }); $('text').value = ''; } };
-$('play').onclick = () => replay.playing ? replay.pause() : replay.play();
-$('seek').oninput = e => { const on = replay.playing; replay.pause(); replay.seek(+e.target.value); if (on) replay.play(); };
-$('again').onclick = reset;
-addEventListener('resize', () => { shown = -1; });
+$('send').innerHTML = ico('send');
+$('start').onclick = () => ring(!setup?.typing_only); $('typing').onclick = () => ring(false);
+$('sample').onclick = async () => { $('sample').disabled = true; try { const rec = await Recording.fromFile('sample-call.json'); Object.assign(who = { ...MAVA }); paintWho(); set($('me'), 'Caller'); review(rec, true); } catch { set($('sorry'), 'The sample call could not be loaded.'); } finally { $('sample').disabled = false; } };
+$('again').onclick = () => { on?.pause(); on = null; who = setup?.assistant || MAVA; paintWho(); view('before'); };
+$('end').onclick = () => on?.hangUp();
+$('mute').onclick = () => { const m = on.mic.muted = !on.mic.muted; $('mute').setAttribute('aria-pressed', m); label($('mute'), m ? 'off' : 'mic', m ? 'Unmute' : 'Mute'); };
+$('person').onclick = () => { on?.send('person.wanted'); $('person').disabled = true; label($('person'), 'check', 'A colleague knows'); };
+$('type').onsubmit = e => { e.preventDefault(); const text = $('text').value.trim(); if (text && on?.live) { on.send('caller.typed', { text }); $('text').value = ''; } };
+$('play').onclick = () => on.playing_ ? on.pause() : on.play();
+$('light').onclick = () => { room.turn(); tint(); };
+{
+  const p = $('print'); let was = false; const to = e => { const b = p.getBoundingClientRect(); on.seek(bound((e.clientX - b.left) / b.width, 0, 1) * on.d); };
+  p.onpointerdown = e => { p.setPointerCapture(e.pointerId); was = on.playing_; on.pause(); to(e); p.onpointermove = to; }; p.onpointerup = p.onpointercancel = () => { p.onpointermove = null; if (was) on.play(); was = false; };
+  p.onkeydown = e => { const k = { ArrowRight: 2000, ArrowLeft: -2000 }[e.key]; if (k) { e.preventDefault(); jump(on.T + k); } };
+}
+addEventListener('resize', () => { lights.fit(); shown = -1; drawn = ''; });
 
 /* ── what can this server do? ──────────────────────────────────────────── */
 
-const ORDERS = [
-  { order_id: 'A81', note: 'Headphones. Your payment went through, but the order says unpaid.' },
-  { order_id: 'B207', note: 'Desk lamp. On its way to you.' },
-  { order_id: 'E14', note: 'Kettle. Delivered too long ago for a refund.' },
-];
-function pick(id, list, chosen) {
-  const s = make('select', { id }, ...list.map(o => make('option', { value: o.id, textContent: o.ready ? o.label : `${o.label} (${o.missing})`, disabled: !o.ready })));
-  s.value = chosen; s.onchange = () => localStorage.setItem('mava.' + id, s.value); return s;
-}
-async function begin() {
-  try { const r = await fetch('api/setup'); if (r.ok) setup = await r.json(); } catch { }
-  $('orders').replaceChildren(...(setup?.orders || ORDERS).map(o => make('li', {}, make('b', { textContent: o.order_id }), make('span', { textContent: o.note }))));
-  if (!setup) { $('start').hidden = true; $('sample').className = 'main'; set($('choices'), 'This page is running without its server, so it can only play the sample call.'); }
-  else {
-    const old = id => { const v = localStorage.getItem('mava.' + id), list = setup[id]; return list.some(o => o.id === v && o.ready) ? v : setup.defaults[id]; };
-    $('choices').replaceChildren(setup.agent + ' hears with ', pick('hears', setup.hears, old('hears')), ', thinks with ', pick('thinks', setup.thinks, old('thinks')), ' and speaks with ', pick('speaks', setup.speaks, old('speaks')), '. Refunds are decided in the ', make('a', { href: 'studio/', target: 'mava-studio', textContent: 'studio' }), '.');
-    if (setup.cannot) { $('start').disabled = true; set($('you'), setup.cannot + ' Choose what is missing below.'); }
-  }
-  if (setup) { document.title = setup.agent; set(document.querySelector('h1'), setup.agent); $('text').placeholder = 'You can also type here'; $('text').setAttribute('aria-label', 'Type to ' + setup.agent); if (!setup.cannot) set($('you'), ask()); }
-  await document.fonts.ready; tape.size(); view('before'); requestAnimationFrame(frame);
-}
-begin();
-window.mava = { get call() { return call; }, get T() { return T; }, get replay() { return replay; }, get live() { return live; } };
+const to = new URLSearchParams(location.search).get('to') || '';
+try { const r = await fetch('api/setup?to=' + encodeURIComponent(to)); if (r.ok) setup = await r.json(); } catch { }
+if (setup) { who = setup.assistant; $('sample').hidden = who.id !== 'mava'; }
+room.start(); lights.start($('stage')); paintWho();
+const orders = setup?.orders || []; $('own').hidden = !orders.length; $('orders').replaceChildren(...orders.map(o => make('li', {}, make('b', { textContent: o.order_id }), make('span', { textContent: o.note }))));
+if (!setup) { $('start').hidden = $('typing').hidden = true; $('sample').className = 'btn main'; set($('notice'), 'This page is running without its server, so it can only play the sample call.'); }
+else { if (setup.cannot) { $('start').disabled = $('typing').disabled = true; set($('sorry'), 'Calls are not possible at the moment. Please try again later.'); } if (setup.typing_only) $('typing').hidden = true; if (setup.records) set($('notice'), 'The call is recorded, so that the team can check what was said.'); }
+if (setup?.typing_only) set($('start'), 'Start the call and type');
+view('before'); document.fonts?.ready.then(() => { shown = -1; }); requestAnimationFrame(frame);
+window.mava = { get on() { return on; }, get call() { return on?.call; }, get T() { return on?.clock() ?? 0; }, lights };

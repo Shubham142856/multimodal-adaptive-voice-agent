@@ -25,6 +25,7 @@ from src.control.turns import Frame, TurnConfig, TurnMachine
 
 from .assistants import MAVA, rules_for, sentences, tools_of
 from .ears import FRAME_MS, Frames
+from .numbers import Numbers
 from .record import Shelf, Tape, deeds
 from .shop import CUSTOMERS, Shop
 
@@ -51,8 +52,9 @@ def wants_person(text: str, before: str) -> bool:
 class Desk:
     """Open calls, refunds that wait for a decision, and what was decided."""
 
-    def __init__(self, shop: Shop, ledger: Any, shelf: Shelf | None = None, trouble: Callable[[], str] = lambda: "") -> None:
-        self._trouble = trouble
+    def __init__(self, shop: Shop, ledger: Any, shelf: Shelf | None = None, trouble: Callable[[], str] = lambda: "",
+                 numbers: Numbers | None = None) -> None:
+        self._trouble, self.numbers = trouble, numbers
         self.shop, self.ledger, self.shelf = shop, ledger, shelf or Shelf()
         self.calls: dict[str, LiveCall] = {}
         self._owner: dict[str, LiveCall] = {}
@@ -87,6 +89,12 @@ class Desk:
                           for c in self.calls.values()],
                 "waiting": [x for x in show if x["state"] == State.PROPOSED],
                 "decided": [x for x in reversed(show) if x["state"] != State.PROPOSED][:12]}
+
+    def state_of(self, action_id: str) -> str | None:
+        try:
+            return self.ledger.get(action_id).state.value
+        except KeyError:
+            return None
 
     def changed(self) -> None:
         if self._watchers:
@@ -271,6 +279,8 @@ class LiveCall:
         about = {"name": self.name, "since": self.since, "seconds": round(self.tape.ms / 1000, 1), "did": did,
                  "assistant": self.assistant, "person": self._was_wanted or any(e["type"] == "person.joined" for e in self.tape.log),
                  "last": self.last_said}
+        if self._desk.numbers:
+            self._desk.numbers.add(self.id, about, self.tape.log)
         if self._desk.shelf.most:
             about["print"] = await asyncio.to_thread(self.tape.print)
         self._desk.shelf.keep(self.id, self.tape, about)

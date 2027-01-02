@@ -419,3 +419,56 @@ def test_an_assistant_knows_what_its_owner_wrote_down(client):
 def test_what_counts_as_wanting_a_person(text, before, wanted):
     from src.live.call import wants_person
     assert wants_person(text, before) is wanted
+
+
+# ── numbers ─────────────────────────────────────────────────────────────
+
+def test_a_call_is_counted_and_a_refund_decided_later_is_counted_too(client):
+    with call(client) as ws:
+        begin(ws)
+        ws.send_json({"type": "caller.typed", "text": "I want a refund for order A81."})
+        action = until(ws, "approval.requested")["action_id"]
+        until(ws, "agent.done")
+        ws.send_json({"type": "session.end"})
+        until(ws, "session.ended")
+    r = client.get("/api/numbers?days=7").json()
+    assert r["calls"] == r["settled"] == 1 and r["refunds"]["waiting"] == 1 and not r["example"]
+    with client.websocket_connect(LINE + "/ws/staff", headers={"origin": HOME}) as staff:
+        staff.receive_json()
+        staff.send_json({"type": "approval.decide", "action_id": action, "approve": True})
+        staff.receive_json()
+    assert client.get("/api/numbers?days=7").json()["refunds"] == {"asked": 1, "paid": 1, "declined": 0, "waiting": 0, "amount": 149.99}
+    assert client.get("/api/numbers.csv?days=7").text.count("\n") == 2
+
+
+def test_example_numbers_are_marked_and_stay_out_of_the_real_ones(client):
+    r = client.get("/api/numbers?example=1").json()
+    assert r["example"] and r["calls"] > 50
+    assert client.get("/api/numbers").json()["calls"] == 0
+
+
+@pytest.mark.parametrize("path", ["/api/numbers", "/api/numbers.csv"])
+def test_numbers_are_for_colleagues(tmp_path, path):
+    with TestClient(create_app(FakeParts(), Options(data=tmp_path, staff_key="long enough key")), base_url=HOME) as c:
+        assert c.get(path).status_code == 403
+        c.cookies.set("mava_staff", "long enough key")
+        assert c.get(path).status_code == 200
+        assert c.get(path + "?days=0").status_code == 422
+
+
+# ── the customers' page of each assistant ───────────────────────────────
+
+def test_every_assistant_has_its_own_customers_page(client):
+    mine = client.post("/api/assistants", json={"name": "Asha", "business": "Asha Dental", "base": "joan", "col": "sea", "greet": "Hello, this is Asha, an automated assistant.",
+                                                "orders": False, "refunds": False, "knows": "We have a secret plan."}, headers={"origin": HOME}).json()
+    s = client.get("/api/setup?to=" + mine["id"])
+    a = s.json()["assistant"]
+    assert (a["name"], a["business"], a["col"], a["v"]["f0"]) == ("Asha", "Asha Dental", "sea", 198.3)
+    assert s.json()["orders"] == [] and "secret plan" not in s.text
+    assert client.get("/api/setup?to=nobody").json()["assistant"]["id"] == "mava"
+
+
+@pytest.mark.parametrize("keep", [0, 5])
+def test_a_customer_is_told_whether_the_call_is_recorded(tmp_path, keep):
+    with TestClient(create_app(FakeParts(), Options(data=tmp_path, keep=keep)), base_url=HOME) as c:
+        assert c.get("/api/setup").json()["records"] is (keep > 0)

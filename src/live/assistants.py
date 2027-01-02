@@ -28,6 +28,7 @@ VOICES = (
     ("arun", "Arun", "English, Indian accent", "hm_psi", dict(f0=126.3, rate=5.85, hnr=9.7, life=4.42, warm=.28, open=-.56)),
 )
 VOICE = {v[0]: v[3] for v in VOICES}
+MEASURED = {v[0]: v[4] for v in VOICES}
 COLOURS = ("blue", "sea", "rose", "ice", "gold", "sky")
 RANGE = {"pitch": (-4, 4, 0), "pace": (.8, 1.25, 1), "warm": (-1, 1, 0), "breath": (0, 1, 0)}      # lowest, highest, unchanged
 MOST = 12

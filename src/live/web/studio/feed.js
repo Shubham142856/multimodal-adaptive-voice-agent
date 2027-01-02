@@ -22,7 +22,7 @@ export function deed(e) {
   return null;
 }
 
-const Feed = Base => class extends Base {
+export const Feed = Base => class extends Base {
   acts = []; clips = new Map(); callerPic = new Picture(16000); tmp = new Float32Array(14);
 
   note(e) {

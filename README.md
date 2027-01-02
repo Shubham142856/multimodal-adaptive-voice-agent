@@ -46,7 +46,8 @@ The default voice, Inworld, also needs a little credit at OpenRouter. Without it
 python -m src.live
 ```
 
-It prints two addresses: the studio for you, and the call page for your customers.
+It prints two addresses: the studio for you, and the call page for your customers. Both share one design. The studio has four parts:
+assistants, live calls, recordings, and analytics. Before the first call, Analytics can show itself with example numbers, and says so.
 
 **Without any account** it runs on your computer alone. Install [Ollama](https://ollama.com/) and load a small model. Answers
 then take several seconds on a laptop.
@@ -62,6 +63,7 @@ It is a working system for one computer, with a sample shop instead of a real on
 
 Before real customers use it, connect your own shop and payment provider (`src/live/shop.py`), and settle consent for
 recordings. Calls are recorded for the studio. `LIVE_KEEP_CALLS=0` turns that off.
+For Analytics, times and counts of each call are kept for 400 days, without names, words or sound. `LIVE_KEEP_NUMBERS=0` turns that off.
 
 ## How it works
 
@@ -78,7 +80,7 @@ caller's speaker ◄──────── voice ◄── is this sentence pr
 |---|---|
 | [`src/control/`](src/control/) | the rules: turns, what may be said, what may be done. No model inside. |
 | [`src/live/`](src/live/) | the engine: speech detector, recognisers, models, voices, sample shop, web server |
-| [`src/live/web/`](src/live/web/) | the call page and the studio |
+| [`src/live/web/`](src/live/web/) | the call page and the studio, with Analytics |
 | [`docs/blueprint/`](docs/blueprint/README.md) | design, research, plan, method and status |
 | [`plugins/voice-agent-engineering/`](plugins/voice-agent-engineering/README.md) | what this project taught, as a skill for Claude and other assistants |
 | `src/api/` and the rest of `src/` | the older server, see below |

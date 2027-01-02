@@ -2,51 +2,59 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Mava</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
-<meta name="description" content="Call the store's voice assistant and watch what it hears, looks up and says.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23d83814' d='M0 0h32v32H0z'/%3E%3Cpath fill='%23fff' d='M0 0h32v16c-4 0-5 9-9 9s-4-9-8-9-4 0-6-7c-2 7-5 7-9 7z'/%3E%3C/svg%3E">
-<link rel="preload" href="schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<title>Talk to us</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="description" content="Call the automated assistant, and see what it hears, looks up and says.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='12' fill='%230a1a45'/%3E%3Cpath d='M7 10.500v3M10.300 7.500v9M13.700 9v6M17 10.800v2.400' stroke='%237fb2ff' stroke-width='1.800' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preload" href="studio/fonts/anek.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="studio/style.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-view="before">
+<canvas id="stage" aria-hidden="true"></canvas>
+<header id="top">
+  <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor" opacity=".22"/><path d="M7 10.500v3M10.300 7.500v9M13.700 9v6M17 10.800v2.400" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"/></svg><b id="brand"></b></span>
+  <div class="tools"><button id="light" class="round" type="button" aria-label="Switch between dark and light"></button></div>
+</header>
 <main>
-  <div class="screen">
-  <section class="stage" id="stage" aria-label="The call">
-    <canvas id="tape" aria-hidden="true"></canvas>
-    <header class="pad"><h1>Mava</h1><p id="state" role="status">Not on a call</p></header>
-    <div class="you"><p id="you">Ask Mava about one of these orders.</p></div>
-    <div class="mava"><div id="mava"></div></div>
-    <ul class="orders pad" id="orders"></ul>
-    <dl class="facts pad" id="facts"></dl>
+  <section class="door" id="door">
+    <div class="ask1">
+      <h1 id="title"></h1>
+      <p class="sub" id="sub"></p>
+      <div class="two"><button class="btn main" id="start" type="button">Start the call</button><button class="btn" id="typing" type="button">Type instead</button></div>
+      <button class="link" id="sample" type="button">Hear a sample call</button>
+      <p class="err" id="sorry" role="alert"></p>
+      <div id="own"><h2>You can ask about these orders</h2><ul class="orders" id="orders"></ul></div>
+      <p class="small" id="notice"></p>
+    </div>
+    <div class="slot" id="big"></div>
   </section>
 
-  <section class="bar" aria-label="Controls"><div class="pad">
-    <div class="row" data-for="before">
-      <button class="main" id="start">Start the call</button>
-      <button class="plain" id="sample">Play a sample call</button>
-      <p class="choices" id="choices"></p>
+  <section class="talking" id="talking" aria-label="The call">
+    <div class="wire"><i id="caller"></i><div class="str" id="stream"><span class="gate">Hears</span><span class="gate">Understands</span><span class="gate">Checks</span><span class="gate">Speaks</span></div><i id="far"></i></div>
+    <div class="names"><div><b id="me">You</b></div><div class="mid"><b id="state" role="status"></b><span id="wait" class="num"></span></div><div><b id="name"></b><span id="business"></span></div></div>
+    <div class="words" id="words"><p class="you" id="you"></p><p class="mava" id="mava"></p></div>
+    <dl class="facts" id="facts" hidden></dl>
+    <div class="bar" id="bar">
+      <button class="btn" id="mute" type="button" aria-pressed="false"></button>
+      <form class="ask" id="type"><input id="text" type="text" autocomplete="off" maxlength="300"><button class="round" id="send" aria-label="Send"></button></form>
+      <button class="btn" id="person" type="button"></button>
+      <button class="btn main" id="end" type="button">End call</button>
     </div>
-    <div class="row" data-for="call">
-      <button class="plain" id="mute" aria-pressed="false">Mute</button>
-      <form id="type"><input id="text" type="text" autocomplete="off" maxlength="300" aria-label="Type to Mava" placeholder="You can also type here"><button class="plain" id="send">Send</button></form>
-      <button class="plain" id="person">Talk to a person</button>
-      <button class="main" id="end">End call</button>
+    <div class="player" id="player">
+      <button class="btn main" id="play" type="button"></button>
+      <div class="print" id="print" role="slider" tabindex="0" aria-label="Place in the call" aria-valuemin="0"><canvas></canvas><i></i></div>
+      <span class="num soft" id="clock"></span>
+      <button class="btn" id="again" type="button">New call</button>
     </div>
-    <div class="row" data-for="after">
-      <button class="main" id="play">Play it back</button>
-      <input type="range" id="seek" min="0" max="1" step="10" value="0" aria-label="Position in the call">
-      <span id="clock">0:00</span>
-      <button class="plain" id="again">New call</button>
-    </div>
-  </div></section>
-  </div>
+  </section>
 
-  <section class="after pad" id="after" hidden>
+  <section class="after" id="after">
     <h2 id="after-title"></h2>
     <ol id="exchanges"></ol>
   </section>
 </main>
-<script type="module" src="app.js"></script>
+<noscript>This page needs JavaScript.</noscript>
+<script src="studio/people.js"></script><script src="studio/stage.js"></script><script type="module" src="app.js"></script>
 </body>
 </html>

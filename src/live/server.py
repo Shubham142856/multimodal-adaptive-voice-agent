@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from fastapi import Body, Depends, FastAPI, HTTPException, Request, WebSocket
+from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request, WebSocket
 from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -27,8 +27,9 @@ from starlette.websockets import WebSocketDisconnect
 
 from src.control import protocol
 
-from .assistants import VOICES, Assistants, checked
+from .assistants import MEASURED, VOICES, Assistants, checked
 from .call import Desk, LiveCall, busy
+from .numbers import DAYS, Numbers, example, example_state
 from .record import Shelf
 from .shop import CUSTOMERS, Shop
 
@@ -50,6 +51,7 @@ class Options:
     lines: int = 4
     quiet_s: float = 12
     keep: int = 12                       # finished calls to keep in memory; 0 keeps none
+    numbers: int = DAYS                  # days for which times and counts of calls are kept; 0 keeps none
 
     def check(self) -> None:
         if self.host not in HERE and len(self.staff_key) < 12:
@@ -64,11 +66,13 @@ def create_app(parts: Any, options: Options = Options()) -> FastAPI:
     async def life(app: FastAPI):
         options.data.mkdir(parents=True, exist_ok=True)
         ledger = shop.ledger(str(options.data / "ledger.sqlite3"))
-        app.state.desk = Desk(shop, ledger, Shelf(options.keep), getattr(parts, "trouble", lambda: ""))
+        app.state.desk = Desk(shop, ledger, Shelf(options.keep), getattr(parts, "trouble", lambda: ""),
+                              Numbers(options.data / "numbers.sqlite3", options.numbers))
         if hasattr(parts, "warm_up"):
             await parts.warm_up()
         yield
         ledger.close()
+        app.state.desk.numbers.close()
 
     app = FastAPI(title="Mava live", lifespan=life, docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "[::1]", *options.names])
@@ -87,8 +91,11 @@ def create_app(parts: Any, options: Options = Options()) -> FastAPI:
         return not options.staff_key or hmac.compare_digest((given or "").encode(), options.staff_key.encode())
 
     @app.get("/api/setup")
-    async def setup() -> dict[str, Any]:
-        return {"name": CUSTOMERS[options.customer_id], "agent": team.get("mava")["name"], "orders": shop.orders_of(options.customer_id), **parts.setup()}
+    async def setup(to: str = "") -> dict[str, Any]:
+        """What a customer's page needs. It has no password, so nothing else about the assistant is in it."""
+        a = team.get(to) or team.get("mava")
+        return {"assistant": {**{k: a[k] for k in ("id", "name", "business", "base", "col", "c")}, "v": MEASURED[a["base"]]},
+                "orders": shop.orders_of(options.customer_id) if a["orders"] else [], "records": options.keep > 0, **parts.setup()}
 
     @app.get("/staff")
     async def staff(request: Request, key: str | None = None) -> Response:
@@ -154,6 +161,24 @@ def create_app(parts: Any, options: Options = Options()) -> FastAPI:
         if (found := app.state.desk.shelf.get(id)) is None:
             raise HTTPException(404, "This recording is no longer there.")
         return found
+
+    def count(days: int, assistant: str, invented: bool, how: str) -> Any:
+        desk = app.state.desk
+        if invented:
+            source, state = example([a for a in team.all()]), example_state
+        else:
+            source, state = desk.numbers, desk.state_of
+        return getattr(source, how)(days=days, assistant=assistant, state_of=state)
+
+    @app.get("/api/numbers", dependencies=only)
+    async def numbers(days: int = Query(30, ge=1, le=DAYS), assistant: str = "", example: bool = False) -> dict[str, Any]:
+        return {**count(days, assistant, example, "report"), "example": example}
+
+    @app.get("/api/numbers.csv", dependencies=only)
+    async def table(days: int = Query(30, ge=1, le=DAYS), assistant: str = "", example: bool = False) -> Response:
+        name = "example-calls.csv" if example else "calls.csv"
+        return Response(count(days, assistant, example, "table"), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
     @app.post("/api/hear", dependencies=only)
     async def hear(raw: dict[str, Any] = Body()) -> Response:
