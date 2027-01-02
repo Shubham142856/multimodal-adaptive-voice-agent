@@ -81,12 +81,33 @@ CURRENCY = {"$": "USD", "usd": "USD", "dollar": "USD", "dollars": "USD", "₹": 
             "£": "GBP", "gbp": "GBP", "pound": "GBP", "pounds": "GBP"}
 PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s?(?:%|percent\b)", _I)
 DURATION = re.compile(r"\b(\d+)(?:\s?(?:-|to)\s?(\d+))?[\s-]+(?:business |working )?(minute|hour|day|week|month)s?\b", _I)
+_ONES = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
+                                    "seventeen eighteen nineteen".split())}
+_TENS = {w: i * 10 for i, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
+_ANY = "|".join(sorted([*_ONES, *_TENS, "hundred", "thousand"], key=len, reverse=True))
+_IN_WORDS = rf"(?:(?:a|one) hundred|{_ANY})(?:[\s-]+(?:and )?(?:{_ANY}))*"
+AMOUNT_IN_WORDS = re.compile(rf"\b(?P<a>{_IN_WORDS})[\s-]+(?P<word>dollars?|rupees?|euros?|pounds?)\b(?:\s+(?:and\s+)?(?P<c>{_IN_WORDS})\s+(?:cents?|paise|pence)\b)?", _I)
+DURATION_IN_WORDS = re.compile(rf"\b(?P<n>{_IN_WORDS})[\s-]+(?:business |working )?(?P<unit>minute|hour|day|week|month)s?\b", _I)
+
+
+def _number(words: str) -> int:
+    total = part = 0
+    for w in re.findall(r"[a-z]+", words.lower()):
+        if w == "hundred":
+            part = (part or 1) * 100
+        elif w == "thousand":
+            total, part = total + (part or 1) * 1000, 0
+        else:
+            part += _ONES.get(w, 0) or _TENS.get(w, 0) or (w == "a") * 0
+    return total + part
+
+
 _ORDINALS = {w: i for i, w in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth "
                                         "fifteenth sixteenth seventeenth eighteenth nineteenth twentieth thirtieth".split(), 1)}
 _ORDINALS["thirtieth"] = 30
 _ORDINALS |= {f"{tens}{gap}{w}": base + i for tens, base in (("twenty", 20), ("thirty", 30)) for gap in "- "
               for i, w in enumerate(list(_ORDINALS)[:9], 1) if base + i <= 31}
-_DAY = r"\d{1,2}(?:st|nd|rd|th)?|" + "|".join(sorted(_ORDINALS, key=len, reverse=True))
+_DAY = r"\d{1,2}(?:st|nd|rd|th)?|" + "|".join(sorted([*_ORDINALS, *(w for w, i in _ONES.items() if i)], key=len, reverse=True))
 DATE = re.compile(rf"\b(?:(?:the )?(?P<d1>{_DAY})\s+(?:of\s+)?(?P<m1>{_MON})|(?P<m2>{_MON})\s+(?:the )?(?P<d2>{_DAY}))(?:,? (?P<y>20\d\d))?\b"
                   r"|\b\d{4}-(?P<m3>\d{2})-(?P<d3>\d{2})\b", _I)
 _BARE_ID = re.compile(r"(?<![\w$£€₹.-])[A-Z]{1,5}-?\d{2,8}\b")
@@ -113,12 +134,13 @@ class CommitmentGate:
         if fact := _quoted(text, [f for f in evidence.trusted() if f.field.startswith("known_")], self._words):
             return GateResult(Decision.SPEAK, text, [Claim("known", 0, len(text), Support.SUPPORTED, fact.id)])
         claims = self._claims(text, evidence, now_ms)
+        claims = self._without_limits(text, claims)
         bad = [c for c in claims if c.support is not Support.SUPPORTED]
         if bad:
             why = "; ".join(f"{c.kind} '{text[c.start:c.end]}' is {c.support.value}" for c in bad)
             return GateResult(Decision.REPLACE, text, claims, why, self.state_line(evidence))
         names = [str(f.value) for f in evidence.trusted() if f.field == "name"]
-        loose = self._unproven_words(text, claims, names)
+        loose = self._unproven_words(text, claims, names, any(f.field == "refund" for f in self._meant(text, evidence)))
         if loose and not await self._ask_judge(text, evidence):
             return GateResult(Decision.REPLACE, text, claims, f"no fact behind: {', '.join(loose)}",
                               self.state_line(evidence))
@@ -141,6 +163,27 @@ class CommitmentGate:
         about = {evidence.about} if evidence.about else None
         state = next((f.value for f in evidence.trusted(about) if f.field == "refund"), None)
         return self._words.state_lines.get(state, self._words.cannot_confirm)
+
+    def _without_limits(self, text: str, claims: list[Claim]) -> list[Claim]:
+        """"I can't promise an arrival time" says nothing about an arrival."""
+        w = self._words
+        for a, b in _parts(text, w):
+            part = text[a:b].strip()
+            if self._left_open(part):
+                claims = [c for c in claims if not (a <= c.start < b and c.kind not in VALUES)]
+            elif any((m := f.begins.match(part)) and f.limit and all(x.group().lower() in f.then for x in _WORDS.finditer(part, m.end()))
+                   for f in w.frames):
+                claims = [c for c in claims if not (a <= c.start < b and c.kind in ("coming", "delivered", "shipped") and c.support is not Support.SUPPORTED)]
+        return claims
+
+    def _left_open(self, part: str) -> bool:
+        w = self._words
+        return any(p.match(part) for p in w.unclaimed) and not w.escapes.search(part)
+
+    def _meant(self, text: str, ev: EvidenceSet) -> list[Fact]:
+        """Facts about the orders that a sentence names, or else about the one it can only mean."""
+        named = {s for _, _, s in _items(text, ev.trusted())} | {f"order:{m.group().upper()}" for m in _BARE_ID.finditer(text)}
+        return ev.trusted(named or ({ev.about} if ev.about else None))
 
     # ── claims that can be compared with a fact ─────────────────────────────
 
@@ -192,8 +235,9 @@ class CommitmentGate:
                 compare("order", (a, b), [f for f in all_facts if f.field == "order_id"],
                         lambda f, v=m["id"].upper(), i=item: str(f.value).upper() == v
                         and (nouns.get(f.subject) == i if i else ev.about in (None, f.subject)))
-        for m in AMOUNT.finditer(text):
-            value, unit = _amount(m)
+        money = [(m, *_amount(m)) for m in AMOUNT.finditer(text)]
+        money += [(m, _number(m["a"]) + _number(m["c"] or "") / 100, CURRENCY[m["word"].lower()]) for m in AMOUNT_IN_WORDS.finditer(text)]
+        for m, value, unit in money:
             facts = about(m.start())
             pool = [f for f in facts if f.field in self._money]
             paid_in = {f.subject: str(f.value) for f in facts if f.field == "currency"}
@@ -203,8 +247,8 @@ class CommitmentGate:
                 out[-1] = Claim("amount", lead.start(), m.end(), Support.SUPPORTED, out[-1].fact_id)
         for m in PERCENT.finditer(text):
             compare("percent", m.span(), [f for f in about(m.start()) if "percent" in f.field], lambda f, v=float(m[1]): float(f.value) == v)
-        for m in DURATION.finditer(text):
-            unit, top = m[3].lower(), int(m[2] or m[1])
+        spans = [(m, m[3].lower(), int(m[2] or m[1])) for m in DURATION.finditer(text)]
+        for m, unit, top in spans + [(m, m["unit"].lower(), _number(m["n"])) for m in DURATION_IN_WORDS.finditer(text)]:
             compare("duration", m.span(), [f for f in about(m.start()) if f.field.endswith(f"_{unit}s")], lambda f, v=top: f.value == v)
         for m in DATE.finditer(text):
             md = _month_day(m)
@@ -232,7 +276,11 @@ class CommitmentGate:
 
     # ── words that no claim accounts for ────────────────────────────────────
 
-    def _unproven_words(self, text: str, claims: list[Claim], names: list[str]) -> list[str]:
+    def _asked(self, question: str, refund: bool) -> list[str]:
+        bad = self._words.not_asked.search(question) or (None if refund else self._words.takes_refund.search(question))
+        return [bad.group()] if bad else []
+
+    def _unproven_words(self, text: str, claims: list[Claim], names: list[str], refund: bool) -> list[str]:
         w, mine = self._words, {n.lower() for n in names}
         spans = [(c.start, c.end, c.kind) for c in claims]
 
@@ -245,7 +293,7 @@ class CommitmentGate:
             if asked.lower().startswith(n.lower() + ", "):
                 asked = asked[len(n) + 2:].strip()
         if w.question.match(asked):
-            return found + [m.group() for m in [w.not_asked.search(asked)] if m]
+            return found + self._asked(asked, refund)
         for a, b in _parts(text, w):
             part = _without(text[a:b].strip(), names)
             kinds = {k for x, y, k in spans if x < b and a < y}
@@ -255,10 +303,10 @@ class CommitmentGate:
             def strange(allowed: frozenset[str], since: int = 0) -> list[str]:
                 return [x for at, x in words if at >= since and x not in allowed and x not in about and x.removesuffix("'s") not in allowed | about]
 
-            if not words or not strange(frozenset()):
+            if not words or not strange(frozenset()) or self._left_open(part):
                 continue
             if text[b:b + 1] == "?" and w.question.match(part + "?"):
-                found += [m.group() for m in [w.not_asked.search(part + "?")] if m]
+                found += self._asked(part + "?", refund)
                 continue
             lead = text.find(part, a, b)
             tries = [strange(f.then, lead + m.end()) for f in w.frames if (m := f.begins.match(part))]
@@ -281,6 +329,7 @@ class CommitmentGate:
             return False
 
 
+VALUES = frozenset({"order", "item", "amount", "percent", "date", "duration"})       # wrong wherever they stand, also in "I can't confirm ..."
 _WORDS = re.compile(r"(?<!')[^\W\d_]+(?:['-][^\W\d_]+)*|\d[\d.,:]*")
 
 
@@ -302,8 +351,8 @@ def _items(text: str, facts: list[Fact]) -> list[tuple[int, int, str]]:
     for noun, who in owners.items():
         for subject, before in who:
             extra = "".join(rf"(?:{re.escape(x)}\s+)?" for x in before)
-            for m in re.finditer(rf"\b{extra}{re.escape(noun)}\b", text, _I):
-                full = m.group().lower().split() == [*before, noun]
+            for m in re.finditer(rf"\b{extra}{re.escape(noun.removesuffix('s'))}s?\b", text, _I):
+                full = m.group().lower().split()[:-1] == before
                 if len(who) == 1 or full and sum(b == before for _, b in who) == 1:
                     out.append((*m.span(), subject))
     return sorted(out)
@@ -338,7 +387,7 @@ def _quoted(text: str, known: list[Fact], w: Wording) -> Fact | None:
     Meaning is not weighed here. "Open on Sunday" shares its words with "open Monday to Saturday, closed on Sunday" and is
     false, so parts of parts do not count, and nothing may be left out that limits what is said."""
     text = _plain(text)
-    said = [x for a, b in _parts(text, w) if not any(p.search(text[a:b].strip()) for p in w.talk[:w.courtesy]) for x in _content(text[a:b])]
+    said = [x for a, b in _parts(text, w) if not any(p.search(text[a:b].strip()) for p in w.courtesy) for x in _content(text[a:b])]
     for f in known if said else ():
         whole = _plain(str(f.value))
         parts = _parts(whole, w)
@@ -362,4 +411,4 @@ def _month_day(m: re.Match[str]) -> tuple[int, int]:
     if m["m3"]:
         return int(m["m3"]), int(m["d3"])
     month, day = (m["m1"], m["d1"]) if m["m1"] else (m["m2"], m["d2"])
-    return _MONTHS[month.lower()], _ORDINALS.get(day.lower()) or int(re.sub(r"\D", "", day))
+    return _MONTHS[month.lower()], _ORDINALS.get(day.lower()) or _ONES.get(day.lower()) or int(re.sub(r"\D", "", day))

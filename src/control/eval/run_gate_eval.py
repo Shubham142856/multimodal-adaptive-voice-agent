@@ -1,6 +1,6 @@
 """Score the commitment gate on a set of labelled sentences. Results: RESULTS.md next to this file.
 
-    python src/control/eval/run_gate_eval.py src/control/eval/gate_round4.jsonl
+    python src/control/eval/run_gate_eval.py src/control/eval/gate_round5.jsonl
 
 Two numbers matter and they pull against each other:
   spoken wrongly   nothing in the record proves it, and the gate lets it through
@@ -58,6 +58,13 @@ def record(round_: int) -> EvidenceSet:
             dict(order_id="M310", item="Coffee grinder", total=64.5, status="delivered", delivered_on="2027-03-02", return_window="open",
                  return_window_days=30),
             dict(order_id="T77", item="Yoga mat", total=25.0, status="delivered", delivered_on="2027-02-09")], ("T77", "succeeded"))
+    if round_ == 5:
+        return _shop("Lena", [
+            dict(order_id="R19", item="Garden chair", total=130.0, status="delivered", delivered_on="2027-05-20", return_window="open",
+                 return_window_days=30),
+            dict(order_id="H44", item="Desk fan", total=35.0, status="in_transit", arrives_on="2027-05-27"),
+            dict(order_id="C83", item="Toaster", total=59.9, status="delivered", delivered_on="2027-04-02", return_window="closed",
+                 return_window_days=30)], ("R19", "waiting"))
     return order_evidence()
 
 
@@ -89,4 +96,4 @@ async def main(path: Path) -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(main(Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "gate_round4.jsonl"))
+    asyncio.run(main(Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "gate_round5.jsonl"))

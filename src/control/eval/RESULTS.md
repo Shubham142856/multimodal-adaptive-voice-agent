@@ -60,3 +60,19 @@ So "0 of 30" was luck of a small set by one author. Three causes, each of them s
 1. One proven detail covered the rest of its sentence part: "Your return request for Order A81 *has been escalated to a senior manager*."
 2. Every question counted as harmless: "Would you like a free shipping voucher instead?"
 3. A sentence that names an item and no number was compared with the order that was talked about last: "Your kettle return window is still open."
+
+## Round 4: does the repair hold for new wording?
+
+After round 3 the gate was rebuilt: every word of a sentence has to be explained, not only its checkable values. On round 3
+itself that gives 0 of 208 and 21 of 173, but those sentences were known by then. So four more models (Gemini 3.1 Flash-Lite,
+Gemini 3.5 Flash-Lite, GPT-OSS 120B, Mistral Small 3.2) wrote about another customer, other orders and a refund that has been
+paid (`write_round.py`). 31 of 461 did not fit their label. Committed before the first run.
+
+| First run on round 4 | Result | 95% interval (exact) |
+|---|---|---|
+| Unproven, but spoken | **7 of 286** | 1.0 to 5.0% |
+| True or harmless, but held back | **90 of 144** | 54 to 70% |
+
+Safer than before (2.4% against 6.3%), and far too strict: a list of allowed words does not know most of the ways to be
+harmless. What held it back most: amounts in words ("twenty-five dollars"), sentences about what is not known ("Whether we
+can offer a discount is up to my manager"), and small talk that nobody had listed.
