@@ -124,8 +124,8 @@ def whisper(size: str, threads: int) -> Local:
 
 
 class GroqWhisper:
-    def __init__(self, key: str, model: str = "whisper-large-v3-turbo", client: httpx.AsyncClient | None = None) -> None:
-        self._key, self._model = key, model
+    def __init__(self, key: str, model: str = "whisper-large-v3-turbo", client: httpx.AsyncClient | None = None, language: str = "en") -> None:
+        self._key, self._model, self._language = key, model, language
         self._client = client or httpx.AsyncClient(timeout=httpx.Timeout(10, connect=4))
 
     async def transcribe(self, audio: bytes) -> str:
@@ -135,7 +135,7 @@ class GroqWhisper:
         try:
             r = await self._client.post(
                 "https://api.groq.com/openai/v1/audio/transcriptions", headers={"Authorization": f"Bearer {self._key}"},
-                data={"model": self._model, "language": "en", "temperature": "0", "response_format": "json"},
+                data={"model": self._model, "language": self._language, "temperature": "0", "response_format": "json"},
                 files={"file": ("speech.wav", box.getvalue(), "audio/wav")})
         except httpx.HTTPError as e:
             raise ProviderError("unavailable", "groq-whisper", repr(e)) from e

@@ -30,7 +30,7 @@ from . import protocol
 from .actions import Action, ActionLedger, Execute, PolicyRefusal, State
 from .clauses import ClauseChunker
 from .evidence import EvidenceSet, Fact
-from .gate import CommitmentGate, Decision, GateResult
+from .gate import Claim, CommitmentGate, Decision
 from .heard import HeardLedger
 from .providers import ProviderError
 from .speakable import speakable
@@ -110,6 +110,7 @@ class _Turn:
     later: list[Callable[[], None]] = field(default_factory=list)     # what to publish once committed
     task: asyncio.Task[None] | None = None
     planned: dict[str, str] = field(default_factory=dict)             # clause id -> text cleared for speech
+    heard: set[str] = field(default_factory=set)                     # the same in the language of the caller
     queue: asyncio.Queue[tuple[str, str] | None] = field(default_factory=asyncio.Queue)
     sent_ms: int = 0
     written: bool = False
@@ -130,11 +131,14 @@ class Session:
                  draft_from: float = 0.0, partial_every_ms: int | None = None,
                  anticipate: Callable[[str], "list[Call | Message]"] = lambda text: [], bridge_after_ms: int | None = None,
                  notices: dict[str, tuple[Any, ...]] | None = None, opening: str = OPENING,
-                 dead_end: str | Callable[[], str] = "", settle_ms: int = 0) -> None:
+                 dead_end: str | Callable[[], str] = "", settle_ms: int = 0, tongue: Any = None) -> None:
         """draft_from: how finished a pause must sound (0 to 1) before a model call is spent on a draft.
         partial_every_ms: show the caller their words while they speak; costs one transcription each time.
         anticipate: lookups that the caller's words already call for. Done before the model is asked, they save a round trip.
         It may also return notes for the model about what was understood.
+        tongue: says proven English in another language (``say(text, claims, evidence)``, None if it has no words for it),
+            tells the model what to change (``advice(clause)``, empty for the usual advice) and
+            writes out what the voice has to read (``spoken(text)``). Everything else here, the history too, stays English.
         dead_end: what to offer when nothing of a reply could be said.
         settle_ms: an action is requested at the earliest this long after the caller's last sound. They may go on: "no, wait".
         bridge_after_ms: say "One moment." when nothing was ready this long after the caller finished.
@@ -149,6 +153,7 @@ class Session:
         self._send_audio, self._draft_from, self._partial_every = send_audio, draft_from, partial_every_ms
         self._anticipate, self._bridge_after, self._notices = anticipate, bridge_after_ms, notices or {}
         self._opening, self._dead_end, self._settle = opening, dead_end, settle_ms
+        self._tongue, self._spoken = tongue, tongue.spoken if tongue else speakable
         self.pauses: list[tuple[float | None, float, bool]] = []          # score, length, was it the end? To learn from
         self._heard = HeardLedger()
         self._loop = asyncio.get_running_loop()
@@ -499,14 +504,14 @@ class Session:
 
     async def _voice_clauses(self, t: _Turn) -> None:
         while (item := await t.queue.get()) is not None:
-            clause_id, text = item
+            clause_id, text, heard = item
             ms = 0.0
             try:
-                async for pcm in self._voice.stream(speakable(text)):
+                async for pcm in self._voice.stream(self._spoken(heard)):
                     t.trace.mark("tts_first_audio", self.now())
                     await t.committed.wait()                         # private until here
                     if not ms:
-                        self._first_sound(t, clause_id, text, round(max(len(text) * 60, len(pcm) / BYTES_PER_MS)))
+                        self._first_sound(t, clause_id, text, heard, round(max(len(heard) * 60, len(pcm) / BYTES_PER_MS)))
                     self._send_audio(clause_id, pcm)
                     ms += len(pcm) / BYTES_PER_MS
                 if not ms:
@@ -517,12 +522,12 @@ class Session:
                     t.sent_ms += round(ms)
             self._emit("agent.audio_end", turn_id=t.id, clause_id=clause_id, duration_ms=round(ms))
 
-    def _first_sound(self, t: _Turn, clause_id: str, text: str, estimate_ms: int) -> None:
+    def _first_sound(self, t: _Turn, clause_id: str, text: str, heard: str, estimate_ms: int) -> None:
         if not t.started:
             t.started = True
             self._machine.agent_started(asking=text.rstrip().endswith("?"))
         self._heard.sent(t.id, clause_id, text, estimate_ms)
-        self._emit("agent.audio", turn_id=t.id, clause_id=clause_id, text=text, duration_ms=estimate_ms)
+        self._emit("agent.audio", turn_id=t.id, clause_id=clause_id, text=heard, duration_ms=estimate_ms)
 
     async def _write(self, t: _Turn, history: list[Message]) -> None:
         for _ in range(self.MAX_ROUNDS):
@@ -547,7 +552,7 @@ class Session:
                 if not (said := await self._speak(t, clause, retry=again)):
                     if again:                      # tell the model what was wrong with it, once
                         t.corrected = True
-                        history.append(Message("note", _NOT_SAID.format(clause)))
+                        history.append(Message("note", self._tongue and self._tongue.advice(clause) or _NOT_SAID.format(clause)))
                     return False                   # the rest of this draft builds on something unproven
                 history.append(Message("agent", said))
             return True
@@ -571,31 +576,54 @@ class Session:
         ids = {"turn_id": t.id, "clause_id": f"{t.id}.{len(t.planned) + 1 + t.corrected}"}
         t.trace.mark("clause_ready", self.now())
         self._tell(t, "clause.held", **ids, text=clause)
-        text = said = clause
+        text = said = heard = clause
         if fixed:
-            self._tell(t, "clause.cleared", **ids, text=text, claims=[])
+            heard, claims, _ = self._in_tongue(text, [])
+            self._tell(t, "clause.cleared", **ids, text=heard, claims=claims, english=text if self._tongue else "")
         else:
             now = int(self.now())
             r = await self._gate.check(clause, self.evidence, now)
-            if r.decision is Decision.SPEAK:
-                self._tell(t, "clause.cleared", **ids, text=text, claims=_claims(r))
-            elif part := await self._gate.proven_part(clause, self.evidence, now):
+            rest = ""
+            if r.decision is not Decision.SPEAK and (part := await self._gate.proven_part(clause, self.evidence, now)):
                 proven, rest = part
                 text = said = proven.text
-                self._tell(t, "clause.replaced", **ids, draft=rest, text=text, reason=r.reason, claims=_claims(proven))
-                self._not_said(t, rest)
-            elif retry:
-                self._tell(t, "clause.dropped", **ids, draft=clause, reason=r.reason)
-                return ""
             else:
-                text, said = r.replacement, ""
-                self._tell(t, "clause.replaced", **ids, draft=clause, text=text, reason=r.reason, claims=[])
+                proven = r if r.decision is Decision.SPEAK else None
+            heard, claims, reason = self._in_tongue(text, proven.claims) if proven else ("", [], r.reason)
+            if heard and self._tongue and heard in t.heard:          # two English sentences can be one in the other language
+                self._tell(t, "clause.dropped", **ids, draft=clause, reason="said already")
+                return said
+            if not heard and retry:
+                self._tell(t, "clause.dropped", **ids, draft=clause, reason=reason)
+                return ""
+            if not heard:
+                text, said = self._gate.state_line(self.evidence), ""
+                heard, claims, _ = self._in_tongue(text, [])
+                if self._tongue and heard in t.heard:
+                    self._tell(t, "clause.dropped", **ids, draft=clause, reason=reason)
+                    self._not_said(t, clause)
+                    return ""
+                self._tell(t, "clause.replaced", **ids, draft=clause, text=heard, reason=reason, claims=[], english=text if self._tongue else "")
                 self._not_said(t, clause)
+            elif rest:
+                self._tell(t, "clause.replaced", **ids, draft=rest, text=heard, reason=r.reason, claims=claims, english=text if self._tongue else "")
+                self._not_said(t, rest)
+            else:
+                self._tell(t, "clause.cleared", **ids, text=heard, claims=claims, english=text if self._tongue else "")
             self.evidence.mention(said)
         t.trace.mark("gate_passed", self.now())
         t.planned[ids["clause_id"]] = text
-        t.queue.put_nowait((ids["clause_id"], text))
+        t.heard.add(heard)
+        t.queue.put_nowait((ids["clause_id"], text, heard))
         return said
+
+    def _in_tongue(self, text: str, claims: list[Claim]) -> tuple[str, list[dict[str, Any]], str]:
+        """What the caller hears, which words of it stand for which fact, and why nothing, if there are no words for it."""
+        if not self._tongue:
+            return text, _claims(claims), ""
+        if (said := self._tongue.say(text, claims, self.evidence)) is None:
+            return "", [], "no words for this in the caller's language"
+        return said.text, _claims(said.claims), ""
 
     def _not_said(self, t: _Turn, text: str) -> None:
         self._publish(t, lambda: self.history.append(Message("note", f"Not said, unproven: {text}")))
@@ -722,8 +750,8 @@ def _same(clause: str, said: Iterable[str]) -> bool:
     return any(words == re.findall(r"[^\W_]+", s.lower()) for s in said)
 
 
-def _claims(r: GateResult) -> list[dict[str, Any]]:
-    return [{"kind": c.kind, "start": c.start, "end": c.end, "fact": c.fact_id} for c in r.claims]
+def _claims(claims: list[Claim]) -> list[dict[str, Any]]:
+    return [{"kind": c.kind, "start": c.start, "end": c.end, "fact": c.fact_id} for c in claims]
 
 
 def _stop(task: asyncio.Task[None] | None) -> None:

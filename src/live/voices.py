@@ -16,6 +16,8 @@ import numpy as np
 
 from src.control.providers import ProviderError
 
+from .hindi import breaths as hindi_breaths
+
 RATE = 24000
 _pool = ThreadPoolExecutor(1, thread_name_prefix="voice")
 
@@ -85,6 +87,8 @@ class _Changeable:
 class KokoroVoice(_Changeable):
     """Kokoro 82M on this computer."""
 
+    _hindi = False
+
     def __init__(self, model: str | Path, voices: str | Path, voice: str = "af_heart", threads: int = 2) -> None:
         import onnxruntime as rt
         from kokoro_onnx import Kokoro
@@ -93,15 +97,24 @@ class KokoroVoice(_Changeable):
         self._k = Kokoro.from_session(rt.InferenceSession(str(model), so, providers=["CPUExecutionProvider"]), str(voices))
         self._voice = voice
 
+    def in_hindi(self) -> "KokoroVoice":
+        v = copy.copy(self)
+        v._hindi = True
+        return v
+
     def _say(self, text: str) -> bytes:
-        sound, _ = self._k.create(text, voice=self._voice, speed=1.05 * self._speed, lang="en-us")
+        if self._hindi:                            # "(en)" before an English word and "(hi)" after it would be read aloud
+            sounds = re.sub(r"\((?:[a-z]{2,3}(?:-[a-z]+)*)\)", "", self._k.tokenizer.phonemize(text.replace("।", "."), "hi"))
+            sound, _ = self._k.create(sounds, voice=self._voice, speed=self._speed, is_phonemes=True)
+        else:
+            sound, _ = self._k.create(text, voice=self._voice, speed=1.05 * self._speed, lang="en-us")
         if self._up != 1:
             import soxr
             sound = soxr.resample(sound, RATE * self._up, RATE)
         return (np.clip(sound, -1, 1) * 32767).astype("<i2").tobytes()
 
     async def stream(self, text: str) -> AsyncIterator[bytes]:
-        loop, parts = asyncio.get_running_loop(), breaths(self._readable(text))
+        loop, parts = asyncio.get_running_loop(), hindi_breaths(text) if self._hindi else breaths(self._readable(text))
         for i, part in enumerate(parts):
             yield await loop.run_in_executor(_pool, self._say, part) + bytes(RATE // 10 * 2 if i < len(parts) - 1 else 0)
 
@@ -194,8 +207,10 @@ class Voices:
 class StoredLines:
     """Lines that are the same in every call are voiced once. Sentences about a customer never touch the disk."""
 
-    def __init__(self, voice: Any, folder: Path, name: str, lines: Iterable[str]) -> None:
-        self._voice, self._folder, self._name, self._lines = voice, Path(folder), name, set(lines)
+    def __init__(self, voice: Any, folder: Path, name: str, lines: Iterable[str], most: int | None = None) -> None:
+        """``most``: how many of them, from the first on, are voiced in advance. The others when they are first needed."""
+        lines = list(lines)
+        self._voice, self._folder, self._name, self._lines, self._first = voice, Path(folder), name, set(lines), lines[:most]
 
     def _file(self, text: str) -> Path:
         return self._folder / (hashlib.sha256(f"{self._name}|{text}".encode()).hexdigest()[:20] + ".pcm")
@@ -219,6 +234,6 @@ class StoredLines:
         f.write_bytes(whole)
 
     async def prepare(self) -> None:
-        for text in sorted(self._lines):
+        for text in dict.fromkeys(self._first):
             async for _ in self.stream(text):
                 pass

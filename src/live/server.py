@@ -27,7 +27,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from src.control import protocol
 
-from .assistants import MEASURED, VOICES, Assistants, checked
+from .assistants import Assistants, MEASURED, SPEAK_HINDI, VOICES, checked
 from .call import Desk, LiveCall, busy
 from .numbers import DAYS, Numbers, example, example_state
 from .patience import Patience
@@ -120,7 +120,8 @@ def create_app(parts: Any, options: Options = Options(), shop: Store | None = No
         """What a customer's page needs. It has no password, so nothing else about the assistant is in it."""
         a, who = team.get(to) or team.get("mava"), await caller(x_who)
         return {"assistant": {**{k: a[k] for k in ("id", "name", "business", "base", "col", "c")}, "v": MEASURED[a["base"]]},
-                "orders": shop.orders_of(who) if a["orders"] else [], "records": options.keep > 0, **parts.setup()}
+                "orders": shop.orders_of(who) if a["orders"] else [], "records": options.keep > 0, "lang": a["lang"], **(now := parts.setup()),
+                "typing_only": now.get("typing_only", False) if a["lang"] == "en" else not parts.hears_hindi()}
 
     @app.post("/api/photo")
     async def photo(request: Request, x_call_key: str = Header("")) -> dict[str, Any]:
@@ -192,7 +193,7 @@ def create_app(parts: Any, options: Options = Options(), shop: Store | None = No
 
     @app.get("/api/studio", dependencies=only)
     async def workspace() -> dict[str, Any]:
-        return {"assistants": team.all(), "voices": [{"id": i, "name": n, "speaks": s, "v": v} for i, n, s, _, v in VOICES],
+        return {"assistants": team.all(), "voices": [{"id": i, "name": n, "speaks": s, "v": v, "hindi": i in SPEAK_HINDI} for i, n, s, _, v in VOICES],
                 "customer": shop.name_of(sample) if sample else "", "orders": shop.orders_of(sample), **parts.setup()}
 
     @app.post("/api/assistants", dependencies=only)

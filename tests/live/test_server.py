@@ -70,6 +70,7 @@ def call(client, **headers):
 
 def until(ws, kind, seen=None, limit=400):
     """Read on, behaving like the page: report everything as played. Returns the event asked for."""
+    failed = None
     for _ in range(limit):
         m = ws.receive()
         if m.get("text") is None:
@@ -81,6 +82,9 @@ def until(ws, kind, seen=None, limit=400):
             ws.send_json({"type": "playback", "turn_id": e["turn_id"], "played_ms": 60_000})
         if e["type"] == kind:
             return e
+        failed = e if e["type"] == "degraded" else failed
+        if failed and e["type"] == "agent.done":             # nothing more will come, so do not wait for it
+            raise AssertionError(f"no {kind}: {failed['reason']}")
     raise AssertionError(f"no {kind}")
 
 

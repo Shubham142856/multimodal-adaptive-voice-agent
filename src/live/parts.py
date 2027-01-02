@@ -15,13 +15,15 @@ from typing import Any, Callable
 
 import httpx
 
+from src.control.evidence import EvidenceSet
 from src.control.providers import FallbackChain
 
 from . import fetch
-from .assistants import MAVA, VOICE
+from .assistants import MAVA, VOICE, sentences
 from .brain import MINDS, mind, thinker
 from .call import BACK, GOODBYE, OFFER, PERSON, PHOTO, STILL_THERE, WAITING
 from .ears import GroqWhisper, Listeners, NoOpinion, SpeechDetector, TurnEnd, parakeet, whisper
+from .hindi import FIXED, Hindi
 from .voices import HostedVoice, KokoroVoice, StoredLines, Voices
 
 ROUTER = "https://openrouter.ai/api/v1"
@@ -92,6 +94,7 @@ class Parts:
                 for k, v in (("hears", hears), ("thinks", thinks), ("speaks", speaks))}
         lacks = [f"can't {word}" for word, rows in (("think", thinks), ("speak", speaks)) if not any(o["ready"] for o in rows)]
         return {"hears": hears, "thinks": thinks, "speaks": speaks, "defaults": pick,
+                "hindi": "" if self.hears_hindi() and fetch.have("kokoro", self._models) else f"Set {KEY['groq']} and run python -m src.live.fetch",
                 "typing_only": not any(o["ready"] for o in hears),
                 "cannot": f"Mava {' and '.join(lacks)} yet." if lacks else ""}
 
@@ -145,6 +148,8 @@ class Parts:
             return parakeet(self._models / "parakeet", self._threads)
         if name == "groq-whisper":
             return GroqWhisper(self._keys["groq"], HEARS[1][3], client=self.web())
+        if name == "groq-whisper-hi":
+            return GroqWhisper(self._keys["groq"], HEARS[1][3], client=self.web(), language="hi")
         if name == "turn":
             return TurnEnd(self._models / fetch.FILES["turn"][0].path)
         if name == "kokoro":
@@ -160,8 +165,13 @@ class Parts:
     def turn_end(self) -> Any:
         return self._load("turn") if fetch.have("turn", self._models) else NoOpinion()
 
-    def ears(self, choice: str) -> Listeners:
+    def ears(self, choice: str, language: str = "en") -> Listeners:
+        if language == "hi":                       # Parakeet knows no Hindi, and the small Whisper that fits on this computer hears too much wrong
+            return Listeners([self._load("groq-whisper-hi")] if self.hears_hindi() else [])
         return Listeners(self.line_up("hears", choice) if not self.setup()["typing_only"] else [])
+
+    def hears_hindi(self) -> bool:
+        return bool(self._keys.get("groq"))
 
     def partial_every_ms(self, choice: str) -> int | None:
         return 450 if choice == "parakeet" else None      # hosted recognisers are paid and limited per request
@@ -175,6 +185,8 @@ class Parts:
 
     def speaks_for(self, a: dict[str, Any]) -> str:
         """What can speak with this assistant's voice. Kokoro runs hosted or here; here only if it was asked for or has to be."""
+        if a.get("lang") == "hi":
+            return "kokoro"                        # only here is it certain which language the voice reads
         if a["base"] == "abby" and self._keys.get("openrouter"):
             return "router-inworld"
         here = fetch.have("kokoro", self._models)
@@ -184,6 +196,13 @@ class Parts:
         from src.control.wording import ENGLISH
         from src.control.session import ASKED, MOMENT, THROUGH, TROUBLE
         a, name = assistant or MAVA, choice
+        lines = [BACK.format(a["name"]), THROUGH, TROUBLE, MOMENT, ASKED, *ENGLISH.state_lines.values(), STILL_THERE, GOODBYE, PERSON, OFFER, WAITING, PHOTO]
+        if a.get("lang") == "hi":
+            hi, c = Hindi(), a["c"]
+            heard = [a["greet"], *a["knows_hi"].splitlines(), *FIXED, *(said.text for x in lines if (said := hi.say(x, [], EvidenceSet())))]
+            voice = self._load("kokoro").like(VOICE[a["base"]], c["pace"], c["pitch"]).in_hindi()
+            return StoredLines(Voices({"kokoro": voice}, rests=self._rests, tell=self._heard_of), self._data / "lines",
+                               f"kokoro-hi|{VOICE[a['base']]}|{c['pace']}|{c['pitch']}", [hi.spoken(x) for x in heard], most=12)
         line_up = {i: self._load(i) for i in self._stand_ins("speaks", choice)}
         if own := _own_voice(choice, a["base"]):   # the page may choose another service; then that service's usual voice speaks
             c = a["c"]
@@ -192,7 +211,7 @@ class Parts:
                     line_up[i] = line_up[i].like(there, c["pace"], c["pitch"])
             name = f"{choice}|{own}|{c['pace']}|{c['pitch']}"
         return StoredLines(Voices(line_up, rests=self._rests, tell=self._heard_of), self._data / "lines", name,
-                           [a["greet"], BACK.format(a["name"]), THROUGH, TROUBLE, MOMENT, ASKED, *ENGLISH.state_lines.values(), STILL_THERE, GOODBYE, PERSON, OFFER, WAITING, PHOTO])
+                           [a["greet"], *lines, *sentences(a["knows"])], most=1 + len(lines))
 
     async def prepare(self, choice: dict[str, str]) -> None:
         """Load in a thread, so that other calls keep running."""

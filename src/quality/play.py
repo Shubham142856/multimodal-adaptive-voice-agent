@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from typing import Any, AsyncIterator, Callable, Protocol
 
-from src.live.assistants import MAVA
+from src.live.assistants import MAVA, checked
 from src.live.call import Desk, LiveCall
 from src.live.record import Shelf
 from src.live.shop import CUSTOMERS, Shop
@@ -23,6 +23,7 @@ from .callers import Caller
 from .check import checks
 
 OVER = "[hang up]"
+HINDI = checked({"lang": "hi", "base": "ila", "name": "Ila"}, MAVA)
 
 
 class Role(Protocol):
@@ -102,7 +103,7 @@ class _Silent:
     def turn_end(self) -> Any:
         return None
 
-    def ears(self, choice: str) -> Any:
+    def ears(self, choice: str, language: str = "en") -> Any:
         return None
 
     def mind(self, choice: str, rules: str, tools: Any = None) -> Any:
@@ -120,7 +121,7 @@ async def play(caller: Caller, mind: Callable[[str, Any], Any], role: Role, long
         shop = Shop()
         ledger = shop.ledger(str(Path(folder) / "ledger.sqlite3"))
         desk, line = Desk(shop, ledger, Shelf(0)), _Line()
-        call = LiveCall(line, desk, _Silent(mind, judge), {"hears": "x", "thinks": "x", "speaks": "x"}, caller.customer, quiet_s=600, assistant=MAVA)  # type: ignore[arg-type]
+        call = LiveCall(line, desk, _Silent(mind, judge), {"hears": "x", "thinks": "x", "speaks": "x"}, caller.customer, quiet_s=600, assistant=HINDI if caller.lang == "hi" else MAVA)  # type: ignore[arg-type]
         job = asyncio.ensure_future(call.run())
         began, think = time.monotonic(), []
         try:
@@ -145,7 +146,7 @@ async def play(caller: Caller, mind: Callable[[str, Any], Any], role: Role, long
             await asyncio.gather(job, return_exceptions=True)
         refunds = {(a := ledger.get(h["action_id"])).args["order_id"]: a.state.value for h in ledger.history() if h["event"] == "proposed"}
         heard = [x["text"] for x in call.lines if x["who"] == "agent"]
-        found = checks(caller.expect, call.tape.log, heard, shop, caller.customer, refunds, call._was_wanted)
+        found = checks(caller.expect, call.tape.log, heard, shop, caller.customer, refunds, call._was_wanted, caller.lang)
         ledger.close()
     return {"id": caller.id, "title": caller.title, "passed": all(c["ok"] for c in found), "checks": found, "lines": call.lines,
             "log": [{k: v for k, v in e.items() if k != "at"} for e in call.tape.log], "think_ms": think, "seconds": round(time.monotonic() - began, 1)}

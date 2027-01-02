@@ -108,7 +108,7 @@ _RULES: tuple[StateRule, ...] = (
               "refund", ("unknown", "executing")),
     StateRule("refund_failed", _r(r"refund (?:did not|didn't|has not|hasn't) (?:go|gone) through|refund failed"),
               "refund", ("failed", "approved", "waiting", "unknown", "executing")),
-    StateRule("refund_refused", _r(r"refund(?: request)? (?:was|is|has been) (?:refused|declined|turned down)"),
+    StateRule("refund_refused", _r(r"refund" + _WHICH + r" (?:was|is|has been) (?:refused|declined|turned down)"),
               "refund", ("refused",)),
     StateRule("refund_not_yet", _r(
         rf"(?:\b(?:refund|request)(?: request)?(?: (?:of|for) {_GAP}{{1,40}}?)? )?{_NO}{_ADV}(?: yet)? (?:been )?(?:approved|signed off|authori[sz]ed)\b(?: it| the refund| your refund)?(?: yet)?"
@@ -136,9 +136,9 @@ _RULES: tuple[StateRule, ...] = (
         + r"|\b(?:has|have|was|were) (?:already |successfully )*(?:been )?(?:returned|paid back|sent back) to (?:you|your (?:account|card|bank account|payment method))(?: in full)?"
         + r"|refund" + _WHICH + r" (?:has |is |was )?(?:now |already )?(?:been )?(?:gone through|went through|made|issued|processed|completed?|done|paid)"
         + _TO), "refund", ("succeeded",)),
-    StateRule("payment_failed", _r(rf"payment {_GAP}{{0,24}}?(?:failed|declined|did not go through|didn't go through)"),
+    StateRule("payment_failed", _r(rf"payment {_GAP}{{0,60}}?(?:failed|declined|did not go through|didn't go through)"),
               "payment", ("failed", "declined")),
-    StateRule("payment_done", _r(rf"payment {_GAP}{{0,24}}?(?:went through|has gone through|was successful|was taken|(?:being |was |is |has been )?captured|(?:was |is |has been )(?:received|confirmed|complete|cleared))|\b(?:has|have|'s) (?:already |also |now )*been paid(?: for)?\b(?! back| out| to you)|\byou paid\b|\bwas paid\b(?! back)"),
+    StateRule("payment_done", _r(rf"payment {_GAP}{{0,60}}?(?:went through|has gone through|was successful|was taken|(?:being |was |is |has been )?captured|(?:was |is |has been )(?:received|confirmed|complete|cleared))|\b(?:has|have|'s) (?:already |also |now )*been paid(?: for)?\b(?! back| out| to you)|\byou paid\b|\bwas paid\b(?! back)"),
               "payment", ("captured", "succeeded")),
     StateRule("unpaid", _r(r"\b(?:shows? (?:up )?as |marked (?:as )?)?unpaid\b"), "order_payment_flag", ("unpaid",)),
     StateRule("paid", _r(r"(?:\b(?:is|are|was|were|as|shows?|marked|showing|confirmed)(?: as)?(?: also| now| already)?(?: fully)? |\bfully )paid\b(?! back)"),

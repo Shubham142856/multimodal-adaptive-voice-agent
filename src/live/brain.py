@@ -50,6 +50,11 @@ ALWAYS = """If you do not have the answer, say you don't have that information a
 promise a time, a fix, a fee or a gift. Call get_person, without announcing it, only when the caller has asked for a \
 person or said yes to your offer of a colleague. A new question is not a yes: answer it."""
 
+HINDI = """The caller speaks Hindi, Hinglish or English. Understand all three, but always write in English: the phone system says your \
+words in Hindi. It can only do that with plain short sentences that state one fact from a result, or ask one usual question, \
+without remarks of your own. Write the name of an item exactly as the results do. \
+When the caller only says okay or thank you, do not repeat anything: ask whether there is anything else."""
+
 REFUNDS = """If a caller wants money back, call request_refund; that only asks a colleague. Then say the refund is \
 waiting for a colleague to approve it. Say it has gone through only if the result says succeeded. If the result is \
 refused, say the refund request was declined and give the reason from the result."""

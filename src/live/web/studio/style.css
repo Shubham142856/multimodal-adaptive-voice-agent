@@ -1,4 +1,6 @@
 @font-face{font-family:Anek;src:url(fonts/anek.woff2) format("woff2");font-weight:100 800;font-stretch:75% 125%;font-display:swap}
+/* Hindi: fetched only when a page shows such letters */
+@font-face{font-family:Anek;src:url(fonts/anek-devanagari.woff2) format("woff2");font-weight:100 800;font-display:swap;unicode-range:U+0900-097F,U+1CD0-1CF9,U+200C-200D,U+20B9,U+25CC,U+A830-A839,U+A8E0-A8FF}
 :root{--bg:#050a1b;--bg2:#0a1535;--ink:#eef3ff;--soft:#b6c2de;--mute:#8d9bbd;--raise:rgba(140,172,255,.10);--raise2:rgba(140,172,255,.18);--solid:#0c1738;--line:rgba(160,185,255,.16);--go:#eef3ff;--goi:#07102a;--you:#ffb067;--bad:#ff9a8f;--a:#7fb2ff;
 --fast:160ms;--base:240ms;--slow:380ms;--out:cubic-bezier(.2,.75,.2,1);--spring:linear(0,.35 12%,.72 26%,.93 42%,1.01 58%,1.01 72%,1);--r:18px;--g:clamp(18px,4.2vw,56px);color-scheme:dark}
 :root[data-theme=light]{--bg:#f4f7fc;--bg2:#e3eaf6;--ink:#0a1534;--soft:#3d4a6b;--mute:#566385;--raise:rgba(24,54,130,.07);--raise2:rgba(24,54,130,.13);--solid:#fff;--line:rgba(20,45,110,.14);--go:#0d1c48;--goi:#fff;--you:#a84e00;--bad:#b3261e;--a:#1f56c4;color-scheme:light}

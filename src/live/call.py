@@ -13,6 +13,7 @@ import re
 import secrets
 import time
 import uuid
+from dataclasses import replace
 from datetime import datetime
 from typing import Any, AsyncIterator, Awaitable, Callable
 
@@ -29,6 +30,7 @@ from src.maths.identify import spelled
 from .brain import FROM_ACCOUNT, NEED_NUMBER
 from .assistants import MAVA, rules_for, sentences, tools_of
 from .ears import FRAME_MS, Frames
+from .hindi import NO as HI_NO, PERSON as HI_PERSON, YES as HI_YES, Hindi, readable, wants_money_back
 from .identity import Codes, six_digits
 from .numbers import Numbers
 from .receipt import PHOTOS, Receipts, make
@@ -61,18 +63,22 @@ _MONEY = re.compile(r"\b(?:refund|money|pay|approve|cancel|return|replace)", re.
 _NO = re.compile(r"(?:no|nope|nah|not)\b|.*\b(?:don't|do not) (?:want|need)\b", re.I)
 
 
+def _says(english: re.Pattern[str], hindi: re.Pattern[str], text: str) -> bool:
+    return bool(english.match(text.strip()) or hindi.match(text.strip()))
+
+
 def wants_person(text: str, before: str) -> bool:
     """A colleague is called because the caller asked or agreed, not because the model was at a loss."""
-    if _NO.match(text.strip()):
+    if _says(_NO, HI_NO, text):
         return False
-    return bool(_ASKS.search(text) or _YES.match(text.strip()) and before.rstrip().endswith("?") and _ASKS.search(before))
+    return bool(_ASKS.search(text) or HI_PERSON.search(text) or _says(_YES, HI_YES, text) and before.rstrip().endswith("?") and _ASKS.search(before))
 
 
 def agreed(text: str, before: str) -> bool:
     """A plain yes to an offered colleague, and nothing else to answer. Then there is nothing left for the model to decide."""
     asked = re.split(r"(?<=[.!?])\s+", before.strip())[-1]
     return (asked.endswith("?") and bool(_ASKS.search(asked)) and not _MONEY.search(asked)
-            and len(text.split()) <= 8 and bool(_YES.match(text.strip())) and not _NO.match(text.strip()))
+            and len(text.split()) <= 8 and _says(_YES, HI_YES, text) and not _says(_NO, HI_NO, text))
 
 
 class Desk:
@@ -235,13 +241,18 @@ class LiveCall:
             await shop.refresh(self._customer)
             return shop.order_for(self._customer, str(args["order_id"]))
 
+        hindi = me.get("lang") == "hi"
+        tongue = Hindi(dict(zip(sentences(me["knows"]), me["knows_hi"].splitlines()))) if hindi else None
+
         def heard(text: str) -> list[Call | Message]:
+            text = readable(text) if hindi else text
             if codes.waits(self.id) and len(spelled(text)) > 2:
                 return [Call("check_code", {"code": six_digits(text)})]
             before = next((m.text for m in reversed(s.history) if m.role == "agent"), "")
             if agreed(text, before) and not self.wants_person:
                 return [Call("get_person", {})]
-            return understood(text, orders, (s.evidence.about or "").removeprefix("order:"), bent)
+            return [*understood(text, orders, (s.evidence.about or "").removeprefix("order:"), bent),
+                    *([Message("note", "In English, the caller says: I want my money back.")] if hindi and wants_money_back(text) else [])]
 
         def bent(text: str, order: str) -> None:
             s.evidence.add_tool_result("line", f"order:{order}", {"heard_as": text}, int(s.now()))
@@ -293,14 +304,14 @@ class LiveCall:
         first = NEED_NUMBER if shop.sends_codes else FROM_ACCOUNT                   # what a caller has to do who is not known yet
         know(self._customer)
         s = Session(
-            customer_id=self._customer, machine=TurnMachine(TurnConfig(frame_ms=FRAME_MS, wait=self._desk.patience.wait)), transcriber=p.ears(c["hears"]),
-            turn_model=p.turn_end(), brain=self._with_amount(lambda view: self._mind(view)), voice=p.voice(c["speaks"], me),
+            customer_id=self._customer, machine=TurnMachine(TurnConfig(frame_ms=FRAME_MS, wait=self._desk.patience.wait)), transcriber=p.ears(c["hears"], "hi") if hindi else p.ears(c["hears"]),
+            turn_model=p.turn_end(), brain=self._with_amount(lambda view: self._mind(view)), voice=p.voice(c["speaks"], me), tongue=tongue,
             tools=tools, actions=actions, gate=CommitmentGate(judge=getattr(p, "judge", None)),
             ledger=self._desk.ledger, send=self._event, send_audio=self._audio, draft_from=0.1,
             anticipate=heard, dead_end=lambda: WAITING if self.wants_person else first if me["orders"] and not self._customer else OFFER, settle_ms=900, bridge_after_ms=1300,
             notices={"get_person": (self._want_person, PERSON, lambda text, before: self.wants_person or wants_person(text, before), OFFER),
                      **({} if self._customer or not me["orders"] else {"send_code": (send_code, CODE_SENT), "check_code": (check_code, CODE_WRONG)})}, opening=me["greet"],
-            partial_every_ms=getattr(p, "partial_every_ms", lambda hears: None)(c["hears"]))
+            partial_every_ms=None if hindi else getattr(p, "partial_every_ms", lambda hears: None)(c["hears"]))
         account()
         s.evidence.know("business", sentences(me["knows"]) + ([] if self._customer or not me["orders"] else [first]))
         s.evidence.about = None
@@ -309,6 +320,10 @@ class LiveCall:
     def _with_amount(self, brain: Any) -> Callable[[View], AsyncIterator[Any]]:
         """The model names the order. The amount comes from the order itself, never from the model."""
         async def ask(view: View) -> AsyncIterator[Any]:
+            if self.assistant.get("lang") == "hi":                 # right beside what was said, or a quick model answers in the caller's language
+                at = next((i for i in range(len(view.history) - 1, -1, -1) if view.history[i].role == "caller"), None)
+                if at is not None:
+                    view = replace(view, history=[*view.history[:at + 1], Message("note", "Write your answer in English."), *view.history[at + 1:]])
             async for part in brain(view):
                 if isinstance(part, Call) and part.tool == "request_refund":
                     oid = str(part.args.get("order_id", "")).strip().upper()

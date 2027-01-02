@@ -28,9 +28,9 @@ TO_CLIENT: dict[str, tuple[str, ...]] = {
     "tool.started": ("turn_id", "call_id", "tool", "args"),
     "tool.finished": ("turn_id", "call_id", "tool", "ok", "facts"),
     "clause.held": ("turn_id", "clause_id", "text"),        # drafted, not checked yet
-    "clause.cleared": ("turn_id", "clause_id", "text", "claims"),
+    "clause.cleared": ("turn_id", "clause_id", "text", "claims", "english"),             # english: what was proven, if the caller hears another language
     "clause.dropped": ("turn_id", "clause_id", "draft", "reason"),      # not said; the model gets one more try
-    "clause.replaced": ("claims", "turn_id", "clause_id", "draft", "text", "reason"),
+    "clause.replaced": ("claims", "turn_id", "clause_id", "draft", "text", "reason", "english"),
     "agent.audio": ("turn_id", "clause_id", "text", "duration_ms"),     # starts now; the length is an estimate
     "agent.audio_end": ("turn_id", "clause_id", "duration_ms"),         # complete; this is the real length
     "agent.hold": (),                                       # stop playing, keep your place

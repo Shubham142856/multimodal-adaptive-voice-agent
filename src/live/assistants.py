@@ -13,7 +13,8 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from .brain import ALWAYS, BY_CODE, BY_LINK, KNOWN, NO_REFUNDS, ORDERS, REFUNDS, SPEECH, STRANGER, TOOLS
+from .hindi import GREET as HI_GREET
+from .brain import ALWAYS, HINDI, BY_CODE, BY_LINK, KNOWN, NO_REFUNDS, ORDERS, REFUNDS, SPEECH, STRANGER, TOOLS
 
 # id, name, what it speaks, the voice's own name, and measurements of its sound: the studio draws the voice from them.
 VOICES = (
@@ -32,12 +33,16 @@ MEASURED = {v[0]: v[4] for v in VOICES}
 COLOURS = ("blue", "sea", "rose", "ice", "gold", "sky")
 RANGE = {"pitch": (-4, 4, 0), "pace": (.8, 1.25, 1), "warm": (-1, 1, 0), "breath": (0, 1, 0)}      # lowest, highest, unchanged
 MOST = 12
-MAVA = {"id": "mava", "name": "Mava", "business": "the store", "base": "abby", "col": "blue", "orders": True, "refunds": True, "knows": "", "here": False,
-        "greet": "Hi, this is Mava, an automated assistant for the store. How can I help?",
+GREET = "Hi, this is {name}, an automated assistant for {business}. How can I help?"
+MAVA = {"id": "mava", "name": "Mava", "business": "the store", "base": "abby", "col": "blue", "orders": True, "refunds": True, "knows": "", "lang": "en", "knows_hi": "", "here": False,
+        "greet": GREET.format(name="Mava", business="the store"),
         "c": {k: v[2] for k, v in RANGE.items()}, "hears": "", "thinks": ""}
 
 _NAME = re.compile(r"[^\W\d_][\w .'&-]*")
-_SAYS_SO = re.compile(r"\b(?:automated|automatic|virtual|digital|artificial|AI|A\.I\.|computer|robot|bot|machine)\b", re.I)
+_SAYS_SO = re.compile(r"\b(?:automated|automatic|virtual|digital|artificial|AI|A\.I\.|computer|robot|bot|machine)\b"
+                      r"|ऑटोमेटेड|ऑटोमैटिक|स्वचालित|कंप्यूटर|कम्प्यूटर|रोबोट|एआई|कृत्रिम", re.I)
+_DEVANAGARI = re.compile("[\u0900-\u097f]")
+SPEAK_HINDI = ("ila", "reva", "arun")
 
 
 def checked(raw: dict[str, Any], base: dict[str, Any]) -> dict[str, Any]:
@@ -47,16 +52,24 @@ def checked(raw: dict[str, Any], base: dict[str, Any]) -> dict[str, Any]:
         a[key] = a[key].strip() if isinstance(a[key], str) else ""
         if len(a[key]) > most or not _NAME.fullmatch(a[key]):
             raise ValueError(f"Give the {'assistant a' if key == 'name' else 'business a'} name of up to {most} letters.")
+    a["lang"] = "hi" if a["lang"] == "hi" else "en"
     a["greet"] = " ".join(a["greet"].split()) if isinstance(a["greet"], str) else ""
+    if a["greet"] and bool(_DEVANAGARI.search(a["greet"])) != (a["lang"] == "hi"):       # the language was changed: start with its usual greeting
+        a["greet"] = (HI_GREET if a["lang"] == "hi" else GREET).format(name=a["name"], business=a["business"])
     if not 0 < len(a["greet"]) <= 200:
         raise ValueError("Write a greeting of up to 200 characters.")
     if not _SAYS_SO.search(a["greet"]):
         raise ValueError("The greeting has to say that this is an automated assistant. Callers have a right to know.")
     if a["base"] not in VOICE:
         raise ValueError("Choose one of the voices.")
+    if a["lang"] == "hi" and a["base"] not in SPEAK_HINDI:
+        raise ValueError("Only Ila, Reva and Arun speak Hindi. Choose one of them.")
     if a["col"] not in COLOURS:
         raise ValueError("Choose one of the colours.")
     a["knows"] = "\n".join(" ".join(x.split()) for x in a["knows"].strip().splitlines()) if isinstance(a["knows"], str) else ""
+    a["knows_hi"] = "\n".join(" ".join(x.split()) for x in a["knows_hi"].splitlines() if x.strip())[:3000] if isinstance(a["knows_hi"], str) else ""
+    if a["lang"] == "hi" and (n := len(sentences(a["knows"]))) != len(a["knows_hi"].splitlines()):
+        raise ValueError(f"What it knows has {n} sentences. Write each of them in Hindi too, one on each line, in the same order.")
     if len(a["knows"]) > 1500:
         raise ValueError("Keep what it knows under 1,500 characters.")
     for key in ("hears", "thinks"):
@@ -86,7 +99,7 @@ def sentences(text: str) -> list[str]:
 
 def rules_for(a: dict[str, Any], caller: str, orders: list[dict[str, Any]], known_as: bool = True, codes: bool = False) -> str:
     known = sentences(a["knows"])
-    parts = [SPEECH, *([ORDERS if known_as else STRANGER] if a["orders"] else []), *([KNOWN] if known else []), ALWAYS]
+    parts = [SPEECH, *([ORDERS if known_as else STRANGER] if a["orders"] else []), *([KNOWN] if known else []), ALWAYS, *([HINDI] if a.get("lang") == "hi" else [])]
     return "\n\n".join(p.format(me=a["name"], business=a["business"], name=caller, known="\n".join("- " + s for s in known),
                                 proof=BY_CODE if codes else BY_LINK, refunds=REFUNDS if a["refunds"] else NO_REFUNDS,
                                 orders=", ".join(f"{o['order_id']} ({o['item'].lower()})" for o in orders)) for p in parts)

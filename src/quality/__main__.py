@@ -14,7 +14,7 @@ import httpx
 from src.live.brain import MINDS, mind, thinker
 from src.live.parts import KEY
 
-from .callers import CALLERS
+from .callers import CALLERS, HINDI
 from .keep import Kept, replay
 from .play import Played, Scripted, play
 from .report import compare, summary
@@ -50,7 +50,7 @@ async def _patient(c: httpx.AsyncClient, talk: list[dict[str, str]]) -> str:
 
 async def main() -> int:
     a = argparse.ArgumentParser(prog="python -m src.quality", description=__doc__)
-    a.add_argument("--callers", help="'all' or ids, against the real language model")
+    a.add_argument("--callers", help="'all', 'hindi' or ids, against the real language model")
     a.add_argument("--played", action="store_true", help="a language model plays the callers, instead of fixed lines")
     a.add_argument("--times", type=int, default=1)
     a.add_argument("--thinks", default=MINDS[0].id)
@@ -67,7 +67,7 @@ async def main() -> int:
             show(runs[-1], o.v)
     else:
         keys = {k: os.environ.get(v, "") for k, v in KEY.items()}
-        chosen = [c for c in CALLERS if o.callers == "all" or c.id in o.callers.split(",")]
+        chosen = [c for c in (HINDI if o.callers == "hindi" else CALLERS) if o.callers in ("all", "hindi")] or [c for c in (*CALLERS, *HINDI) if c.id in o.callers.split(",")]
         async with httpx.AsyncClient(timeout=30) as web:
             for n in range(o.times):
                 for c in chosen:

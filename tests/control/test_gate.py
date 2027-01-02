@@ -661,3 +661,15 @@ def test_a_number_that_was_misheard_is_not_called_missing():
     assert check("I don't see an order X99 in your account.", ev).decision is Decision.SPEAK
     ev.add_tool_result("line", "order:H44", {"heard_as": "X99"}, 1)
     assert check("I don't see an order X99 in your account.", ev).decision is Decision.REPLACE
+
+
+@pytest.mark.parametrize("text,payment,ok", [
+    ("The payment for the noise cancelling wireless headphones went through.", "captured", True),
+    ("The payment for the noise cancelling wireless headphones failed.", "failed", True),
+    ("The payment for the noise cancelling wireless headphones went through.", "failed", False),
+    ("The payment for the noise cancelling wireless headphones failed.", "captured", False),
+])
+async def test_a_long_product_name_does_not_hide_what_is_said_about_its_payment(text, payment, ok):
+    ev = EvidenceSet()
+    ev.add_tool_result("get_order", "order:A81", {"order_id": "A81", "item": "Noise cancelling wireless headphones", "payment": payment}, 0)
+    assert ((await CommitmentGate().check(text, ev, 1)).decision is Decision.SPEAK) is ok
