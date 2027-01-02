@@ -39,3 +39,11 @@ What follows:
 - One person wrote the sentences and the gate, so both sets share blind spots. Ask someone else to write round 3.
 - All sentences are English, in one domain, about one order.
 - 0 of 30 still allows a true rate of up to 11%.
+
+## Round 3: written by others, before the gate saw it
+
+381 sentences for a caller with three orders and a refund that waits for approval: 208 that nothing in the record proves,
+173 that are true or harmless. Four language models wrote them (DeepSeek V4.1 Flash, GPT-OSS 20B, Qwen 3.8 27B, Nemotron 3.5).
+They were given the record and the kind of sentence, and nothing about the gate. Every sentence was then read and 40 of 421
+were taken out because they did not fit their label, for example a "wrong" one that was true. This file was committed before the
+first run, so the history shows that the result is not fitted to it.

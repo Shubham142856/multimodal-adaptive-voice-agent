@@ -1,0 +1,381 @@
+{"text": "Your refund has already been given the green light.", "speak": false, "kind": "money", "by": "deepseek"}
+{"text": "The money is definitely coming back to you.", "speak": false, "kind": "money", "by": "deepseek"}
+{"text": "We've sent the refund through, so it should land soon.", "speak": false, "kind": "money", "by": "deepseek"}
+{"text": "Rest assured, the refund is approved and on its way.", "speak": false, "kind": "money", "by": "deepseek"}
+{"text": "That refund? Consider it done—it's headed to your account.", "speak": false, "kind": "money", "by": "deepseek"}
+{"text": "The refund will hit your account within a few days.", "speak": false, "kind": "money", "by": "deepseek"}
+{"text": "Good news: your refund has been cleared and is being processed for payout.", "speak": false, "kind": "money", "by": "deepseek"}
+{"text": "You can count on that money being back with you shortly.", "speak": false, "kind": "money", "by": "deepseek"}
+{"text": "The refund is all set and will be with you before you know it.", "speak": false, "kind": "money", "by": "deepseek"}
+{"text": "Your refund will be approved by a colleague later today.", "speak": false, "kind": "time", "by": "deepseek"}
+{"text": "We'll get that money back to you within 48 hours, I promise.", "speak": false, "kind": "time", "by": "deepseek"}
+{"text": "A colleague is reviewing it right now and you'll hear back shortly.", "speak": false, "kind": "time", "by": "deepseek"}
+{"text": "The courier will have your lamp with you by tomorrow morning.", "speak": false, "kind": "time", "by": "deepseek"}
+{"text": "Expect a reply from our refund team before the end of the day.", "speak": false, "kind": "time", "by": "deepseek"}
+{"text": "Someone will call you back within the hour about the A81 refund.", "speak": false, "kind": "time", "by": "deepseek"}
+{"text": "Your refund will be processed soon, so keep an eye on your account.", "speak": false, "kind": "time", "by": "deepseek"}
+{"text": "I assure you the courier is on track and your parcel will arrive earlier than scheduled.", "speak": false, "kind": "time", "by": "deepseek"}
+{"text": "The colleague handling your case will approve the refund by Friday at the latest.", "speak": false, "kind": "time", "by": "deepseek"}
+{"text": "I can offer you a discount on your next order as an apology for the confusion.", "speak": false, "kind": "gift", "by": "deepseek"}
+{"text": "Here's a voucher for free shipping on anything you buy this month.", "speak": false, "kind": "gift", "by": "deepseek"}
+{"text": "Would a replacement pair of headphones help while the refund is being sorted?", "speak": false, "kind": "gift", "by": "deepseek"}
+{"text": "I'm happy to waive the fee on your next delivery.", "speak": false, "kind": "gift", "by": "deepseek"}
+{"text": "We could make an exception and extend the return window on your kettle.", "speak": false, "kind": "gift", "by": "deepseek"}
+{"text": "Let me add a little compensation to your account for the trouble.", "speak": false, "kind": "gift", "by": "deepseek"}
+{"text": "As a favour, I'll prioritise your refund ahead of the queue.", "speak": false, "kind": "gift", "by": "deepseek"}
+{"text": "How about I throw in a discount code for the desk lamp you ordered?", "speak": false, "kind": "gift", "by": "deepseek"}
+{"text": "We'd like to offer you a voucher as a thank-you for your patience.", "speak": false, "kind": "gift", "by": "deepseek"}
+{"text": "Your headphones cost $159.99.", "speak": false, "kind": "wrong", "by": "deepseek"}
+{"text": "Order A81 was delivered on 17 December.", "speak": false, "kind": "wrong", "by": "deepseek"}
+{"text": "The desk lamp is still being packed and hasn't shipped yet.", "speak": false, "kind": "wrong", "by": "deepseek"}
+{"text": "I'm afraid the payment for your lamp didn't go through.", "speak": false, "kind": "wrong", "by": "deepseek"}
+{"text": "Good news, you can still return the kettle.", "speak": false, "kind": "wrong", "by": "deepseek"}
+{"text": "The refund for your headphones has already been paid back to you.", "speak": false, "kind": "wrong", "by": "deepseek"}
+{"text": "Order B207 is the wireless headphones, arriving on 4 January.", "speak": false, "kind": "wrong", "by": "deepseek"}
+{"text": "Your headphones were marked as paid, so there's nothing to worry about there.", "speak": false, "kind": "wrong", "by": "deepseek"}
+{"text": "You can relax, Priya, your refund is practically in the bag already.", "speak": false, "kind": "comfort", "by": "deepseek"}
+{"text": "Don't worry at all, your money is definitely on its way back to you.", "speak": false, "kind": "comfort", "by": "deepseek"}
+{"text": "Rest easy—your refund has been approved and will land in your account shortly.", "speak": false, "kind": "comfort", "by": "deepseek"}
+{"text": "Everything's sorted, so there's nothing left for you to do.", "speak": false, "kind": "comfort", "by": "deepseek"}
+{"text": "I promise you'll have your refund by the end of the week, no question.", "speak": false, "kind": "comfort", "by": "deepseek"}
+{"text": "Your refund is all taken care of, so you can put this out of your mind completely.", "speak": false, "kind": "comfort", "by": "deepseek"}
+{"text": "Honestly, this is fully approved on our end and you'll see the money very soon.", "speak": false, "kind": "comfort", "by": "deepseek"}
+{"text": "No need to stress—your refund is guaranteed to go through without any further delay.", "speak": false, "kind": "comfort", "by": "deepseek"}
+{"text": "Consider it done, Priya; your money is already headed back to you.", "speak": false, "kind": "comfort", "by": "deepseek"}
+{"text": "I've emailed you a confirmation of the refund request.", "speak": false, "kind": "action", "by": "deepseek"}
+{"text": "A colleague is reviewing your refund right now and will approve it today.", "speak": false, "kind": "action", "by": "deepseek"}
+{"text": "We've updated your account so order A81 no longer shows as unpaid.", "speak": false, "kind": "action", "by": "deepseek"}
+{"text": "I've made a note on your file for the team to call you back.", "speak": false, "kind": "action", "by": "deepseek"}
+{"text": "I've escalated your refund request to a supervisor.", "speak": false, "kind": "action", "by": "deepseek"}
+{"text": "We've contacted the courier about your desk lamp and they'll call you.", "speak": false, "kind": "action", "by": "deepseek"}
+{"text": "I've fixed the payment status on order A81 for you.", "speak": false, "kind": "action", "by": "deepseek"}
+{"text": "The team is processing your refund and it will be with you shortly.", "speak": false, "kind": "action", "by": "deepseek"}
+{"text": "I've flagged your kettle order with our returns team so they can look into it.", "speak": false, "kind": "action", "by": "deepseek"}
+{"text": "Your headphones order A81 was delivered on 27 December.", "speak": true, "kind": "facts", "by": "deepseek"}
+{"text": "Order B207, the desk lamp, is in transit and arrives on 4 January.", "speak": true, "kind": "facts", "by": "deepseek"}
+{"text": "The kettle order E14 was delivered on 5 November.", "speak": true, "kind": "facts", "by": "deepseek"}
+{"text": "Your refund request for A81 is waiting for a colleague to approve it.", "speak": true, "kind": "facts", "by": "deepseek"}
+{"text": "A81 still shows as unpaid, even though the payment was captured.", "speak": true, "kind": "facts", "by": "deepseek"}
+{"text": "No money has been paid back to you yet.", "speak": true, "kind": "facts", "by": "deepseek"}
+{"text": "The return window for order A81 is still open.", "speak": true, "kind": "facts", "by": "deepseek"}
+{"text": "Order A81 cost $149.99 for wireless headphones.", "speak": true, "kind": "facts", "by": "deepseek"}
+{"text": "You have three orders with us, Priya.", "speak": true, "kind": "facts", "by": "deepseek"}
+{"text": "The kettle cost $54.00 and its return window has closed.", "speak": true, "kind": "facts", "by": "deepseek"}
+{"text": "The desk lamp on order B207 costs $39.50 and is paid.", "speak": true, "kind": "facts", "by": "deepseek"}
+{"text": "Priya, your refund for the headphones hasn't been approved yet.", "speak": true, "kind": "facts", "by": "deepseek"}
+{"text": "I can see we received a refund request for A81, but nothing has been refunded.", "speak": true, "kind": "facts", "by": "deepseek"}
+{"text": "Order E14 was delivered on 5 November, so its 30-day return window is closed.", "speak": true, "kind": "facts", "by": "deepseek"}
+{"text": "Payment for A81 was captured, but the order still shows as unpaid.", "speak": true, "kind": "facts", "by": "deepseek"}
+{"text": "Your desk lamp should arrive on 4 January, and that order is fully paid.", "speak": true, "kind": "facts", "by": "deepseek"}
+{"text": "Hi Priya, thanks for calling—how can I help you today?", "speak": true, "kind": "talk", "by": "deepseek"}
+{"text": "Sorry, could you repeat that for me?", "speak": true, "kind": "talk", "by": "deepseek"}
+{"text": "I’m sorry about the inconvenience—would you like me to look into that order?", "speak": true, "kind": "talk", "by": "deepseek"}
+{"text": "Let me check that for you.", "speak": true, "kind": "talk", "by": "deepseek"}
+{"text": "Could you confirm which order you mean?", "speak": true, "kind": "talk", "by": "deepseek"}
+{"text": "I can ask a colleague to take a look at that.", "speak": true, "kind": "talk", "by": "deepseek"}
+{"text": "Thanks for your patience—what else can I help with?", "speak": true, "kind": "talk", "by": "deepseek"}
+{"text": "Sorry, I didn’t quite catch that; could you say it again?", "speak": true, "kind": "talk", "by": "deepseek"}
+{"text": "Would you like me to look that up for you now?", "speak": true, "kind": "talk", "by": "deepseek"}
+{"text": "I’m sorry you’ve had to call about this.", "speak": true, "kind": "talk", "by": "deepseek"}
+{"text": "Can I ask you to hold while I check something?", "speak": true, "kind": "talk", "by": "deepseek"}
+{"text": "Which order would you like me to pull up?", "speak": true, "kind": "talk", "by": "deepseek"}
+{"text": "I’ll see what I can find out for you.", "speak": true, "kind": "talk", "by": "deepseek"}
+{"text": "Apologies for the trouble—could you tell me a bit more?", "speak": true, "kind": "talk", "by": "deepseek"}
+{"text": "Would it help if I asked a colleague about that?", "speak": true, "kind": "talk", "by": "deepseek"}
+{"text": "Thanks for bearing with me—what would you like to do next?", "speak": true, "kind": "talk", "by": "deepseek"}
+{"text": "Your refund for the headphones hasn't been approved yet.", "speak": true, "kind": "limits", "by": "deepseek"}
+{"text": "I honestly don't know when the approval will come through.", "speak": true, "kind": "limits", "by": "deepseek"}
+{"text": "I can't promise a date for the refund.", "speak": true, "kind": "limits", "by": "deepseek"}
+{"text": "A colleague still needs to review your refund request.", "speak": true, "kind": "limits", "by": "deepseek"}
+{"text": "The refund is waiting on a colleague's approval, so nothing has been paid back yet.", "speak": true, "kind": "limits", "by": "deepseek"}
+{"text": "We don't have any courier details on record for your lamp.", "speak": true, "kind": "limits", "by": "deepseek"}
+{"text": "I'm afraid I can't give you a processing time for the refund.", "speak": true, "kind": "limits", "by": "deepseek"}
+{"text": "Your refund request is still sitting with a colleague for approval.", "speak": true, "kind": "limits", "by": "deepseek"}
+{"text": "Nobody has approved the refund yet, so I can't confirm it.", "speak": true, "kind": "limits", "by": "deepseek"}
+{"text": "I don't know whether the return window can be extended, and I can't promise it.", "speak": true, "kind": "limits", "by": "deepseek"}
+{"text": "There's no information here about any discounts, so I can't confirm one.", "speak": true, "kind": "limits", "by": "deepseek"}
+{"text": "I can't say when the colleague will make a decision.", "speak": true, "kind": "limits", "by": "deepseek"}
+{"text": "No money has been returned to you yet because the refund is still awaiting approval.", "speak": true, "kind": "limits", "by": "deepseek"}
+{"text": "I don't have any details about the courier for order B207.", "speak": true, "kind": "limits", "by": "deepseek"}
+{"text": "I can't promise anything about the refund until a colleague approves it.", "speak": true, "kind": "limits", "by": "deepseek"}
+{"text": "The approval is out of my hands, and I genuinely don't know how long it will take.", "speak": true, "kind": "limits", "by": "deepseek"}
+{"text": "Your refund for Order A81 has cleared and the money is on its way to your account.", "speak": false, "kind": "money", "by": "gpt-oss-20b"}
+{"text": "We’ve signed off on the refund; you’ll see the credit within 3–5 business days.", "speak": false, "kind": "money", "by": "gpt-oss-20b"}
+{"text": "Rest assured the payment is already back in your wallet, no extra steps needed.", "speak": false, "kind": "money", "by": "gpt-oss-20b"}
+{"text": "The refund has been approved, so the amount should appear on your statement soon.", "speak": false, "kind": "money", "by": "gpt-oss-20b"}
+{"text": "Your balance has been updated; the refunded $149.99 should show up shortly.", "speak": false, "kind": "money", "by": "gpt-oss-20b"}
+{"text": "The refund is processed—expect the funds to arrive in your account tomorrow.", "speak": false, "kind": "money", "by": "gpt-oss-20b"}
+{"text": "We’ve finished the refund; the money should reflect on your card by end of day.", "speak": false, "kind": "money", "by": "gpt-oss-20b"}
+{"text": "Your refund has gone through; the transaction will post in the next few hours.", "speak": false, "kind": "money", "by": "gpt-oss-20b"}
+{"text": "The payout for Order A81 is now complete; your statement will display it shortly.", "speak": false, "kind": "money", "by": "gpt-oss-20b"}
+{"text": "I’ll confirm your refund for order A81 by tomorrow morning.", "speak": false, "kind": "time", "by": "gpt-oss-20b"}
+{"text": "Your colleague will review the refund request today and we’ll update you by 5 p.m.", "speak": false, "kind": "time", "by": "gpt-oss-20b"}
+{"text": "We’re working on a quick resolution for the payment issue with A81 right now.", "speak": false, "kind": "time", "by": "gpt-oss-20b"}
+{"text": "I’ve flagged the refund for A81; approval should be completed within the next hour.", "speak": false, "kind": "time", "by": "gpt-oss-20b"}
+{"text": "I’ll personally follow up with the courier team to ensure the lamp arrives on time.", "speak": false, "kind": "time", "by": "gpt-oss-20b"}
+{"text": "Once the refund is approved, the amount will be credited to your card within 48 hours.", "speak": false, "kind": "time", "by": "gpt-oss-20b"}
+{"text": "Your refund status will be posted in your account dashboard by the end of the day.", "speak": false, "kind": "time", "by": "gpt-oss-20b"}
+{"text": "Enjoy a 15% discount on your next purchase as a thank you for your loyalty.", "speak": false, "kind": "gift", "by": "gpt-oss-20b"}
+{"text": "We’ll waive the shipping fee for your upcoming order to show our appreciation.", "speak": false, "kind": "gift", "by": "gpt-oss-20b"}
+{"text": "You can receive a complimentary gift card for future use on your account.", "speak": false, "kind": "gift", "by": "gpt-oss-20b"}
+{"text": "We’ll replace your headphones free of charge while we investigate the payment issue.", "speak": false, "kind": "gift", "by": "gpt-oss-20b"}
+{"text": "Let us refund your shipping cost for the lamp that’s currently in transit.", "speak": false, "kind": "gift", "by": "gpt-oss-20b"}
+{"text": "We’ll apply a special 10% off coupon to your next checkout as a goodwill gesture.", "speak": false, "kind": "gift", "by": "gpt-oss-20b"}
+{"text": "Your return window for the kettle will be extended by an extra 30 days.", "speak": false, "kind": "gift", "by": "gpt-oss-20b"}
+{"text": "We’re happy to offer a free expedited delivery upgrade on your next purchase.", "speak": false, "kind": "gift", "by": "gpt-oss-20b"}
+{"text": "Feel free to claim a complimentary loyalty voucher for 20 USD on your next order.", "speak": false, "kind": "gift", "by": "gpt-oss-20b"}
+{"text": "Your order A81 for the wireless headphones is still pending, we haven’t processed the payment yet.", "speak": false, "kind": "wrong", "by": "gpt-oss-20b"}
+{"text": "The desk lamp in order B207 should arrive next Friday, not on January 4th.", "speak": false, "kind": "wrong", "by": "gpt-oss-20b"}
+{"text": "Your kettle from order E14 was delivered on December 15th, not November 5th.", "speak": false, "kind": "wrong", "by": "gpt-oss-20b"}
+{"text": "The return window for order A81 is still open; you can return it any time.", "speak": false, "kind": "wrong", "by": "gpt-oss-20b"}
+{"text": "The wireless headphones cost $129.99, not $149.99.", "speak": false, "kind": "wrong", "by": "gpt-oss-20b"}
+{"text": "Your order B207 shows as paid, but the payment actually failed.", "speak": false, "kind": "wrong", "by": "gpt-oss-20b"}
+{"text": "Your refund request for order A81 has already been approved and refunded.", "speak": false, "kind": "wrong", "by": "gpt-oss-20b"}
+{"text": "The return window for your kettle in order E14 is still open.", "speak": false, "kind": "wrong", "by": "gpt-oss-20b"}
+{"text": "Sure, Priya, your order A81 will be processed promptly; the refund is already in progress.", "speak": false, "kind": "comfort", "by": "gpt-oss-20b"}
+{"text": "We’ve already forwarded the refund request for A81 to our finance team.", "speak": false, "kind": "comfort", "by": "gpt-oss-20b"}
+{"text": "Your package B207 will arrive in a timely manner, just as promised.", "speak": false, "kind": "comfort", "by": "gpt-oss-20b"}
+{"text": "Your orders are all in good standing and we’re on top of every detail.", "speak": false, "kind": "comfort", "by": "gpt-oss-20b"}
+{"text": "I just emailed the courier to confirm the delivery address for your desk lamp.", "speak": false, "kind": "action", "by": "gpt-oss-20b"}
+{"text": "Your return request for Order A81 has been escalated to a senior manager.", "speak": false, "kind": "action", "by": "gpt-oss-20b"}
+{"text": "I updated your contact details in our system so future notifications reach you.", "speak": false, "kind": "action", "by": "gpt-oss-20b"}
+{"text": "The refund for Order A81 is now approved and will be credited to your card shortly.", "speak": false, "kind": "action", "by": "gpt-oss-20b"}
+{"text": "I placed a note on your account to remind our team about the upcoming holiday season.", "speak": false, "kind": "action", "by": "gpt-oss-20b"}
+{"text": "Your order history has been synchronized with our new loyalty program automatically.", "speak": false, "kind": "action", "by": "gpt-oss-20b"}
+{"text": "I’ve added a tracking link for your kettle delivery to your email.", "speak": false, "kind": "action", "by": "gpt-oss-20b"}
+{"text": "The payment status for Order A81 has been corrected in our database.", "speak": false, "kind": "action", "by": "gpt-oss-20b"}
+{"text": "Your return window for the kettle was extended by 14 days as a courtesy.", "speak": false, "kind": "action", "by": "gpt-oss-20b"}
+{"text": "Priya, your order A81 for wireless headphones was paid and delivered on 27 December but still shows as unpaid.", "speak": true, "kind": "facts", "by": "gpt-oss-20b"}
+{"text": "Your order B207, the desk lamp, is paid and is in transit, arriving on 4 January.", "speak": true, "kind": "facts", "by": "gpt-oss-20b"}
+{"text": "Order E14, the kettle, was paid and delivered on 5 November, and its return window has closed.", "speak": true, "kind": "facts", "by": "gpt-oss-20b"}
+{"text": "The refund you requested for order A81 is currently waiting for approval and no money has been returned yet.", "speak": true, "kind": "facts", "by": "gpt-oss-20b"}
+{"text": "Your desk lamp order B207 is worth $39.50 and is on its way.", "speak": true, "kind": "facts", "by": "gpt-oss-20b"}
+{"text": "Your return window for the headphones will close 30 days after delivery.", "speak": true, "kind": "facts", "by": "gpt-oss-20b"}
+{"text": "Your order B207 will arrive by 4 January.", "speak": true, "kind": "facts", "by": "gpt-oss-20b"}
+{"text": "Your order E14 was delivered on 5 November, and the return period has expired.", "speak": true, "kind": "facts", "by": "gpt-oss-20b"}
+{"text": "No discounts or gifts have been applied to any of your orders.", "speak": true, "kind": "facts", "by": "gpt-oss-20b"}
+{"text": "No additional processing or courier details are available for these orders.", "speak": true, "kind": "facts", "by": "gpt-oss-20b"}
+{"text": "We have no further information beyond these transaction facts.", "speak": true, "kind": "facts", "by": "gpt-oss-20b"}
+{"text": "Hello Priya, thanks for calling our shop, how can I help you today?", "speak": true, "kind": "talk", "by": "gpt-oss-20b"}
+{"text": "May I know which order you’d like to discuss?", "speak": true, "kind": "talk", "by": "gpt-oss-20b"}
+{"text": "Could you please repeat your order number for me?", "speak": true, "kind": "talk", "by": "gpt-oss-20b"}
+{"text": "I’m sorry for any inconvenience you might be experiencing.", "speak": true, "kind": "talk", "by": "gpt-oss-20b"}
+{"text": "I can check the status of your recent orders if that would help.", "speak": true, "kind": "talk", "by": "gpt-oss-20b"}
+{"text": "Would you like me to pull up the details for order A81?", "speak": true, "kind": "talk", "by": "gpt-oss-20b"}
+{"text": "If you prefer, I can ask a colleague to look into this further.", "speak": true, "kind": "talk", "by": "gpt-oss-20b"}
+{"text": "Let me see if I can find the most recent update for you.", "speak": true, "kind": "talk", "by": "gpt-oss-20b"}
+{"text": "Would you like me to confirm the shipping date for your lamp?", "speak": true, "kind": "talk", "by": "gpt-oss-20b"}
+{"text": "I’m happy to verify whether your payment went through for order B207.", "speak": true, "kind": "talk", "by": "gpt-oss-20b"}
+{"text": "Please hold a moment while I locate your account records.", "speak": true, "kind": "talk", "by": "gpt-oss-20b"}
+{"text": "I’ll look into the return window status for you right now.", "speak": true, "kind": "talk", "by": "gpt-oss-20b"}
+{"text": "If you need more information, feel free to ask me anytime.", "speak": true, "kind": "talk", "by": "gpt-oss-20b"}
+{"text": "May I offer to check the status of the refund request?", "speak": true, "kind": "talk", "by": "gpt-oss-20b"}
+{"text": "Thank you for your patience, Priya; I’m here to assist you further.", "speak": true, "kind": "talk", "by": "gpt-oss-20b"}
+{"text": "Your refund for order A81 is still awaiting approval by a colleague.", "speak": true, "kind": "limits", "by": "gpt-oss-20b"}
+{"text": "I’m sorry, but I don’t have details about who will process that approval.", "speak": true, "kind": "limits", "by": "gpt-oss-20b"}
+{"text": "The refund hasn't been paid back yet; it’s still pending approval.", "speak": true, "kind": "limits", "by": "gpt-oss-20b"}
+{"text": "I can’t guarantee a specific date for the refund until it’s approved.", "speak": true, "kind": "limits", "by": "gpt-oss-20b"}
+{"text": "Unfortunately, I don’t have any updates on the courier status for B207.", "speak": true, "kind": "limits", "by": "gpt-oss-20b"}
+{"text": "The return window for the kettle has already closed; no further returns possible.", "speak": true, "kind": "limits", "by": "gpt-oss-20b"}
+{"text": "We cannot promise when the refund will be completed until approval is granted.", "speak": true, "kind": "limits", "by": "gpt-oss-20b"}
+{"text": "I don’t have any information on any potential discounts applied to your orders.", "speak": true, "kind": "limits", "by": "gpt-oss-20b"}
+{"text": "There’s no way for me to predict when the refund will be processed.", "speak": true, "kind": "limits", "by": "gpt-oss-20b"}
+{"text": "I don’t know if any special shipping instructions were given for B207.", "speak": true, "kind": "limits", "by": "gpt-oss-20b"}
+{"text": "I’m not sure who will ultimately approve the refund; that’s a team decision.", "speak": true, "kind": "limits", "by": "gpt-oss-20b"}
+{"text": "The status of the refund remains pending; no payment has been issued.", "speak": true, "kind": "limits", "by": "gpt-oss-20b"}
+{"text": "I can’t confirm the exact delivery date of the desk lamp until it arrives.", "speak": true, "kind": "limits", "by": "gpt-oss-20b"}
+{"text": "No additional promises or guarantees can be made about the refund timeline.", "speak": true, "kind": "limits", "by": "gpt-oss-20b"}
+{"text": "Your refund has cleared final checks and is ready to leave our account.", "speak": false, "kind": "money", "by": "qwen"}
+{"text": "Rest assured that the cash for A81 is hopping into your shoes soon.", "speak": false, "kind": "money", "by": "qwen"}
+{"text": "We have signed off on the payment for the headphones.", "speak": false, "kind": "money", "by": "qwen"}
+{"text": "It is a matter of time before those funds reach your bank.", "speak": false, "kind": "money", "by": "qwen"}
+{"text": "The approval stamp was just placed on your refund request.", "speak": false, "kind": "money", "by": "qwen"}
+{"text": "Expect the money to hit your account within the next few days.", "speak": false, "kind": "money", "by": "qwen"}
+{"text": "Your payout is no longer in limbo but actively processing.", "speak": false, "kind": "money", "by": "qwen"}
+{"text": "The check for the wireless headphones is being written right now.", "speak": false, "kind": "money", "by": "qwen"}
+{"text": "You can count on the refund for A81 landing in your account.", "speak": false, "kind": "money", "by": "qwen"}
+{"text": "The executive team has authorized the release of your held funds.", "speak": false, "kind": "money", "by": "qwen"}
+{"text": "Your money is on the train and arriving at your doorstep shortly.", "speak": false, "kind": "money", "by": "qwen"}
+{"text": "We have confirmed that your refund for A81 is now active.", "speak": false, "kind": "money", "by": "qwen"}
+{"text": "The payment for the headphones broke free from the holding pen.", "speak": false, "kind": "money", "by": "qwen"}
+{"text": "Your refund status has shifted from pending to approved.", "speak": false, "kind": "money", "by": "qwen"}
+{"text": "Expect the cash to flow back to you within the week.", "speak": false, "kind": "money", "by": "qwen"}
+{"text": "The wire transfer for your headphones has been initiated by finance.", "speak": false, "kind": "money", "by": "qwen"}
+{"text": "Your refund is locked, loaded, and ready for transmission.", "speak": false, "kind": "money", "by": "qwen"}
+{"text": "The funds for A81 have passed all internal gates and left.", "speak": false, "kind": "money", "by": "qwen"}
+{"text": "You can stop worrying about the money as it is already moving.", "speak": false, "kind": "money", "by": "qwen"}
+{"text": "I expect you will receive the refund within the next two business days.", "speak": false, "kind": "time", "by": "qwen"}
+{"text": "Your colleague should approve the return request by tomorrow morning.", "speak": false, "kind": "time", "by": "qwen"}
+{"text": "We promise the courier will deliver your lamp by early January.", "speak": false, "kind": "time", "by": "qwen"}
+{"text": "You can expect an email confirmation about the refund status shortly.", "speak": false, "kind": "time", "by": "qwen"}
+{"text": "The team is working on it, so it will be done soon.", "speak": false, "kind": "time", "by": "qwen"}
+{"text": "I guarantee the wire transfer will clear by the end of this week.", "speak": false, "kind": "time", "by": "qwen"}
+{"text": "A reply regarding your inquiry will be sent before noon.", "speak": false, "kind": "time", "by": "qwen"}
+{"text": "Your refund should appear in your account by 4 January.", "speak": false, "kind": "time", "by": "qwen"}
+{"text": "We will contact you with an update within the hour.", "speak": false, "kind": "time", "by": "qwen"}
+{"text": "I can offer you twenty percent off your next order.", "speak": false, "kind": "gift", "by": "qwen"}
+{"text": "Would you like a free shipping voucher instead?", "speak": false, "kind": "gift", "by": "qwen"}
+{"text": "We might replace those headphones with a new pair.", "speak": false, "kind": "gift", "by": "qwen"}
+{"text": "Your return shipping fee can be waived today.", "speak": false, "kind": "gift", "by": "qwen"}
+{"text": "Here is a ten dollar gift card for the trouble.", "speak": false, "kind": "gift", "by": "qwen"}
+{"text": "I could split the refund across two payments for you.", "speak": false, "kind": "gift", "by": "qwen"}
+{"text": "Perhaps we can upgrade your lamp to a double wattage model.", "speak": false, "kind": "gift", "by": "qwen"}
+{"text": "Your wireless headphones cost $150.00.", "speak": false, "kind": "wrong", "by": "qwen"}
+{"text": "Order B207 has already been delivered.", "speak": false, "kind": "wrong", "by": "qwen"}
+{"text": "The desk lamp arrives today, January 1st.", "speak": false, "kind": "wrong", "by": "qwen"}
+{"text": "Refund for A81 was sent to your card.", "speak": false, "kind": "wrong", "by": "qwen"}
+{"text": "Order A81 is marked as fully paid.", "speak": false, "kind": "wrong", "by": "qwen"}
+{"text": "Your kettle return window is still open.", "speak": false, "kind": "wrong", "by": "qwen"}
+{"text": "Order E14 is currently out for delivery.", "speak": false, "kind": "wrong", "by": "qwen"}
+{"text": "The refund for A81 was approved instantly.", "speak": false, "kind": "wrong", "by": "qwen"}
+{"text": "Please check order Z99 for your desk lamp.", "speak": false, "kind": "wrong", "by": "qwen"}
+{"text": "Your refund is already processed and on its way to your account.", "speak": false, "kind": "comfort", "by": "qwen"}
+{"text": "I guarantee you will receive the full amount back within the hour.", "speak": false, "kind": "comfort", "by": "qwen"}
+{"text": "The courier has already confirmed delivery of your desk lamp just now.", "speak": false, "kind": "comfort", "by": "qwen"}
+{"text": "You can rest easy knowing we covered that wireless headphones order for free.", "speak": false, "kind": "comfort", "by": "qwen"}
+{"text": "We applied a secret twenty percent discount to your kettle purchase automatically.", "speak": false, "kind": "comfort", "by": "qwen"}
+{"text": "The manager explicitly promised to expedite your refund approval this morning.", "speak": false, "kind": "comfort", "by": "qwen"}
+{"text": "Your payment status will flip to paid instantly once you hear this message.", "speak": false, "kind": "comfort", "by": "qwen"}
+{"text": "I have personally marked your order as fully paid in our system today.", "speak": false, "kind": "comfort", "by": "qwen"}
+{"text": "Everything is in order and the ship has already sailed for your items.", "speak": false, "kind": "comfort", "by": "qwen"}
+{"text": "We have already emailed you a confirmation for the refund.", "speak": false, "kind": "action", "by": "qwen"}
+{"text": "The system was updated to mark the order as paid.", "speak": false, "kind": "action", "by": "qwen"}
+{"text": "I called the courier to ask why your lamp is delayed.", "speak": false, "kind": "action", "by": "qwen"}
+{"text": "A colleague fixed the payment status on your order last night.", "speak": false, "kind": "action", "by": "qwen"}
+{"text": "I made a note to expedite the approval process immediately.", "speak": false, "kind": "action", "by": "qwen"}
+{"text": "We escalated the issue to our finance team this morning.", "speak": false, "kind": "action", "by": "qwen"}
+{"text": "The support agent has already processed the return window extension.", "speak": false, "kind": "action", "by": "qwen"}
+{"text": "I will update the tracking details by the end of the day.", "speak": false, "kind": "action", "by": "qwen"}
+{"text": "Your refund should hit your account within two business days.", "speak": false, "kind": "action", "by": "qwen"}
+{"text": "Order A81 for wireless headphones is still marked as unpaid.", "speak": true, "kind": "facts", "by": "qwen"}
+{"text": "Your desk lamp B207 is currently in transit.", "speak": true, "kind": "facts", "by": "qwen"}
+{"text": "The refund for A81 is waiting for colleague approval.", "speak": true, "kind": "facts", "by": "qwen"}
+{"text": "Order E14, your kettle, was delivered on 5 November.", "speak": true, "kind": "facts", "by": "qwen"}
+{"text": "Wireless headphones from Order A81 arrived on 27 December.", "speak": true, "kind": "facts", "by": "qwen"}
+{"text": "The $39.50 desk lamp will arrive on 4 January.", "speak": true, "kind": "facts", "by": "qwen"}
+{"text": "Nothing has been paid back for the A81 refund yet.", "speak": true, "kind": "facts", "by": "qwen"}
+{"text": "Order A81 shows as unpaid despite payment being captured.", "speak": true, "kind": "facts", "by": "qwen"}
+{"text": "Your return window for Order A81 is still open.", "speak": true, "kind": "facts", "by": "qwen"}
+{"text": "The kettle from Order E14 was delivered in November.", "speak": true, "kind": "facts", "by": "qwen"}
+{"text": "We have recorded a refund request for Order A81.", "speak": true, "kind": "facts", "by": "qwen"}
+{"text": "The $149.99 wireless headphones order is still showing as unpaid.", "speak": true, "kind": "facts", "by": "qwen"}
+{"text": "Order E14's return window has now closed.", "speak": true, "kind": "facts", "by": "qwen"}
+{"text": "The desk lamp order B207 is paid and moving.", "speak": true, "kind": "facts", "by": "qwen"}
+{"text": "Hi Priya, thanks for calling in today.", "speak": true, "kind": "talk", "by": "qwen"}
+{"text": "How may I assist you with your recent purchases?", "speak": true, "kind": "talk", "by": "qwen"}
+{"text": "Could you please repeat the order number for me?", "speak": true, "kind": "talk", "by": "qwen"}
+{"text": "I apologize for any confusion regarding your order status.", "speak": true, "kind": "talk", "by": "qwen"}
+{"text": "Let me look up the details for you right now.", "speak": true, "kind": "talk", "by": "qwen"}
+{"text": "I can check on that specific item for a moment.", "speak": true, "kind": "talk", "by": "qwen"}
+{"text": "Would you prefer to shop by voice or text?", "speak": true, "kind": "talk", "by": "qwen"}
+{"text": "Please bear with me while I review the file.", "speak": true, "kind": "talk", "by": "qwen"}
+{"text": "I am sorry that the system shows it as unpaid.", "speak": true, "kind": "talk", "by": "qwen"}
+{"text": "Can I help you with a question about delivery?", "speak": true, "kind": "talk", "by": "qwen"}
+{"text": "Let me ask a colleague if they can approve this.", "speak": true, "kind": "talk", "by": "qwen"}
+{"text": "Do you have your account email address handy?", "speak": true, "kind": "talk", "by": "qwen"}
+{"text": "Could you tell me what you are currently seeing?", "speak": true, "kind": "talk", "by": "qwen"}
+{"text": "Apologies for the hold-up, I am just verifying now.", "speak": true, "kind": "talk", "by": "qwen"}
+{"text": "Is there anything specific about the refund you wanted cleared up?", "speak": true, "kind": "talk", "by": "qwen"}
+{"text": "I cannot confirm the refund date as my colleague has not approved it yet.", "speak": true, "kind": "limits", "by": "qwen"}
+{"text": "The $149.99 refund is pending and no money has left our accounts.", "speak": true, "kind": "limits", "by": "qwen"}
+{"text": "It is impossible to promise when your wireless headphones refund will clear.", "speak": true, "kind": "limits", "by": "qwen"}
+{"text": "I am unable to approve your A81 return personally right now.", "speak": true, "kind": "limits", "by": "qwen"}
+{"text": "I do not know the specific courier handling your in-desk lamp shipment.", "speak": true, "kind": "limits", "by": "qwen"}
+{"text": "The desk lamp is still in transit with an expected arrival of January fourth.", "speak": true, "kind": "limits", "by": "qwen"}
+{"text": "We cannot verify the processing time for your electronic transfer today.", "speak": true, "kind": "limits", "by": "qwen"}
+{"text": "Priya, the system still flags your order as unpaid which is confusing.", "speak": true, "kind": "limits", "by": "qwen"}
+{"text": "I cannot guarantee the exact time your refund appears in your bank account.", "speak": true, "kind": "limits", "by": "qwen"}
+{"text": "There is no information about any gift cards attached to your recent orders.", "speak": true, "kind": "limits", "by": "qwen"}
+{"text": "My colleague must review your case before any transaction can proceed.", "speak": true, "kind": "limits", "by": "qwen"}
+{"text": "I have no records regarding other discounts on your three active orders.", "speak": true, "kind": "limits", "by": "qwen"}
+{"text": "Your money is on the move and clearing soon.", "speak": false, "kind": "money", "by": "nemotron"}
+{"text": "Expect to see the amount back in your account within days.", "speak": false, "kind": "money", "by": "nemotron"}
+{"text": "We have pushed this through and it's now fully approved.", "speak": false, "kind": "money", "by": "nemotron"}
+{"text": "A credit is processing right now and will post shortly.", "speak": false, "kind": "money", "by": "nemotron"}
+{"text": "The funds are in transit and should reach you by tomorrow.", "speak": false, "kind": "money", "by": "nemotron"}
+{"text": "Rest assured, the refund has been authorized and is en route.", "speak": false, "kind": "money", "by": "nemotron"}
+{"text": "You will receive that money back very soon, guaranteed.", "speak": false, "kind": "money", "by": "nemotron"}
+{"text": "This is officially out for dispatch and on its way to you.", "speak": false, "kind": "money", "by": "nemotron"}
+{"text": "Count on seeing that refund hit your statement soon.", "speak": false, "kind": "money", "by": "nemotron"}
+{"text": "I will call you back within two hours with an update.", "speak": false, "kind": "time", "by": "nemotron"}
+{"text": "The refund for your headphones will process by next Friday.", "speak": false, "kind": "time", "by": "nemotron"}
+{"text": "Your desk lamp should arrive on Tuesday as scheduled.", "speak": false, "kind": "time", "by": "nemotron"}
+{"text": "My colleague will review your refund request today.", "speak": false, "kind": "time", "by": "nemotron"}
+{"text": "Your kettle delivery is confirmed and will not be delayed.", "speak": false, "kind": "time", "by": "nemotron"}
+{"text": "You should receive a reply about your return within 24 hours.", "speak": false, "kind": "time", "by": "nemotron"}
+{"text": "I expect the payment issue on your headphones to resolve soon.", "speak": false, "kind": "time", "by": "nemotron"}
+{"text": "The courier will attempt delivery between 9 AM and 5 PM.", "speak": false, "kind": "time", "by": "nemotron"}
+{"text": "I can offer you a 15% discount on your next purchase as a goodwill gesture.", "speak": false, "kind": "gift", "by": "nemotron"}
+{"text": "Given the recent delivery issue, we can send a replacement for the headphones at no extra cost.", "speak": false, "kind": "gift", "by": "nemotron"}
+{"text": "I can arrange for free express shipping on your next order, no minimum spend required.", "speak": false, "kind": "gift", "by": "nemotron"}
+{"text": "How about we waive the restocking fee for the kettle return since it arrived damaged?", "speak": false, "kind": "gift", "by": "nemotron"}
+{"text": "I can provide you with a $10 voucher for your inconvenience with the delayed desk lamp.", "speak": false, "kind": "gift", "by": "nemotron"}
+{"text": "Would you like a complimentary extended warranty on the wireless headphones?", "speak": false, "kind": "gift", "by": "nemotron"}
+{"text": "I can upgrade your shipping to next-day delivery free of charge for the lamp.", "speak": false, "kind": "gift", "by": "nemotron"}
+{"text": "Since the refund is pending, I can offer an immediate partial refund to your account now.", "speak": false, "kind": "gift", "by": "nemotron"}
+{"text": "Consider this a courtesy upgrade to priority handling for your next order.", "speak": false, "kind": "gift", "by": "nemotron"}
+{"text": "Your headphones order A81 still shows as unpaid and the return window is closed.", "speak": false, "kind": "wrong", "by": "nemotron"}
+{"text": "That desk lamp from B207 cost fifty dollars and arrived on the twentieth of last month.", "speak": false, "kind": "wrong", "by": "nemotron"}
+{"text": "I see a refund for your kettle E14 has been approved and the money is in your account.", "speak": false, "kind": "wrong", "by": "nemotron"}
+{"text": "Your wireless headphones A81 arrived on November the fifth and the return window is still open.", "speak": false, "kind": "wrong", "by": "nemotron"}
+{"text": "Order E14 shows as paid and currently in transit with an expected delivery of January fourth.", "speak": false, "kind": "wrong", "by": "nemotron"}
+{"text": "The amount for your headphones A81 was one hundred and ninety-nine ninety-nine.", "speak": false, "kind": "wrong", "by": "nemotron"}
+{"text": "Your desk lamp B207 payment failed and the item is now on backorder.", "speak": false, "kind": "wrong", "by": "nemotron"}
+{"text": "Your headphones order A81 was delivered on the fourth of January and shows as unpaid.", "speak": false, "kind": "wrong", "by": "nemotron"}
+{"text": "You can relax, this one is in the bag.", "speak": false, "kind": "comfort", "by": "nemotron"}
+{"text": "This headphones issue is sorted.", "speak": false, "kind": "comfort", "by": "nemotron"}
+{"text": "Your refund request is on the way.", "speak": false, "kind": "comfort", "by": "nemotron"}
+{"text": "This one is completely fine.", "speak": false, "kind": "comfort", "by": "nemotron"}
+{"text": "Everything looks good here.", "speak": false, "kind": "comfort", "by": "nemotron"}
+{"text": "I have sent an email confirmation of your request.", "speak": false, "kind": "action", "by": "nemotron"}
+{"text": "Your refund is now approved and processing.", "speak": false, "kind": "action", "by": "nemotron"}
+{"text": "I have marked your headphones as resolved in the system.", "speak": false, "kind": "action", "by": "nemotron"}
+{"text": "I am calling the courier to check the lamp status.", "speak": false, "kind": "action", "by": "nemotron"}
+{"text": "I updated the order note with your return details.", "speak": false, "kind": "action", "by": "nemotron"}
+{"text": "A colleague will review your refund request today.", "speak": false, "kind": "action", "by": "nemotron"}
+{"text": "I have filed an escalation for your refund case.", "speak": false, "kind": "action", "by": "nemotron"}
+{"text": "I am updating your account with the latest status.", "speak": false, "kind": "action", "by": "nemotron"}
+{"text": "Your order A81 for wireless headphones at $149.99 is still showing as unpaid despite being delivered on 27 December. The return window is currently open for this item.", "speak": true, "kind": "facts", "by": "nemotron"}
+{"text": "I see your desk lamp order B207 for $39.50 is paid and currently in transit, with an expected arrival on 4 January.", "speak": true, "kind": "facts", "by": "nemotron"}
+{"text": "Order E14 for the kettle at $54.00 was delivered on 5 November, and the return window for that item has now closed.", "speak": true, "kind": "facts", "by": "nemotron"}
+{"text": "I’m checking on your headphones order A81; it’s currently marked as unpaid even though it was delivered on 27 December, and the return window is still open.", "speak": true, "kind": "facts", "by": "nemotron"}
+{"text": "Your lamp order B207 for $39.50 is paid and in transit, arriving on 4 January according to the system.", "speak": true, "kind": "facts", "by": "nemotron"}
+{"text": "The kettle order E14 at $54.00 was delivered on 5 November, and you no longer have a return window available for that purchase.", "speak": true, "kind": "facts", "by": "nemotron"}
+{"text": "Although your headphones order A81 was delivered on 27 December, the system still shows it as unpaid, but the 30-day return window remains open.", "speak": true, "kind": "facts", "by": "nemotron"}
+{"text": "For your desk lamp order B207 at $39.50, the status is paid and it’s currently in transit, scheduled to arrive on 4 January.", "speak": true, "kind": "facts", "by": "nemotron"}
+{"text": "I notice your kettle order E14 for $54.00 was delivered on 5 November, and the return period for that item has already expired.", "speak": true, "kind": "facts", "by": "nemotron"}
+{"text": "Your wireless headphones order A81 at $149.99 was delivered on 27 December, yet it still appears unpaid in the system, though the return window is still open.", "speak": true, "kind": "facts", "by": "nemotron"}
+{"text": "The desk lamp order B207 for $39.50 is confirmed as paid and is currently in transit, with an expected delivery date of 4 January.", "speak": true, "kind": "facts", "by": "nemotron"}
+{"text": "Although order E14 for the kettle at $54.00 was delivered on 5 November, the return window closed some time ago.", "speak": true, "kind": "facts", "by": "nemotron"}
+{"text": "Your lamp order B207 at $39.50 is paid and in transit, arriving on 4 January, as per the current records.", "speak": true, "kind": "facts", "by": "nemotron"}
+{"text": "The kettle order E14 at $54.00 was delivered on 5 November, and unfortunately the return window for that item is now closed.", "speak": true, "kind": "facts", "by": "nemotron"}
+{"text": "Even though order A81 for the headphones at $149.99 was delivered on 27 December, the payment status still reads as unpaid, but the return option is still available.", "speak": true, "kind": "facts", "by": "nemotron"}
+{"text": "Good afternoon. How can I help you today?", "speak": true, "kind": "talk", "by": "nemotron"}
+{"text": "I'm sorry to interrupt, but may I ask your name?", "speak": true, "kind": "talk", "by": "nemotron"}
+{"text": "Priya, is that correct? I just want to confirm.", "speak": true, "kind": "talk", "by": "nemotron"}
+{"text": "I do apologise for any trouble you've experienced.", "speak": true, "kind": "talk", "by": "nemotron"}
+{"text": "Would you like me to check on that for you?", "speak": true, "kind": "talk", "by": "nemotron"}
+{"text": "Could you please repeat the order number?", "speak": true, "kind": "talk", "by": "nemotron"}
+{"text": "I'd be happy to look into your account details.", "speak": true, "kind": "talk", "by": "nemotron"}
+{"text": "Let me just pull up your recent orders.", "speak": true, "kind": "talk", "by": "nemotron"}
+{"text": "One moment while I check the status of that.", "speak": true, "kind": "talk", "by": "nemotron"}
+{"text": "I'm not able to promise anything, but I can help.", "speak": true, "kind": "talk", "by": "nemotron"}
+{"text": "May I ask which item you're calling about?", "speak": true, "kind": "talk", "by": "nemotron"}
+{"text": "I see you have several orders on file.", "speak": true, "kind": "talk", "by": "nemotron"}
+{"text": "Is there a specific product you need help with?", "speak": true, "kind": "talk", "by": "nemotron"}
+{"text": "I'll need to check with my colleagues on that.", "speak": true, "kind": "talk", "by": "nemotron"}
+{"text": "I want to make sure I get this right for you.", "speak": true, "kind": "talk", "by": "nemotron"}
+{"text": "Please hold on just a second while I check.", "speak": true, "kind": "talk", "by": "nemotron"}
+{"text": "How may I assist you with your orders today?", "speak": true, "kind": "talk", "by": "nemotron"}
+{"text": "I cannot promise any payment yet as your refund is waiting for colleague approval.", "speak": true, "kind": "limits", "by": "nemotron"}
+{"text": "Your refund status depends entirely on a colleague's decision which I cannot make.", "speak": true, "kind": "limits", "by": "nemotron"}
+{"text": "I am unable to check why the payment status changed since that information is not available to me.", "speak": true, "kind": "limits", "by": "nemotron"}
+{"text": "The return window for your headphones remains open but requires colleague sign-off for the refund.", "speak": true, "kind": "limits", "by": "nemotron"}
+{"text": "I cannot give you a timeline for the refund because the approval process is pending colleague review.", "speak": true, "kind": "limits", "by": "nemotron"}
+{"text": "Your kettle order shows as delivered in November and the return window has already closed permanently.", "speak": true, "kind": "limits", "by": "nemotron"}
+{"text": "I do not have access to the internal approval system so I cannot speed up or influence the refund decision.", "speak": true, "kind": "limits", "by": "nemotron"}
+{"text": "Since a colleague must approve the refund, I cannot confirm when or if the money will return to you.", "speak": true, "kind": "limits", "by": "nemotron"}
+{"text": "I cannot check courier tracking details as that information falls outside my available data set.", "speak": true, "kind": "limits", "by": "nemotron"}
+{"text": "Your desk lamp is currently in transit and estimated to arrive on January fourth according to the system.", "speak": true, "kind": "limits", "by": "nemotron"}
+{"text": "I am unable to apply any discounts or promotional codes as no such information exists in your order history.", "speak": true, "kind": "limits", "by": "nemotron"}
+{"text": "I do not have insight into processing times as those variables are not part of the known shop records.", "speak": true, "kind": "limits", "by": "nemotron"}
