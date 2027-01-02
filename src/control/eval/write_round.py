@@ -4,7 +4,7 @@
 
 Read every sentence afterwards and take out those that do not fit their label, then commit the file before the gate
 sees it. Only then does the result say something about sentences nobody has prepared for.
-Needs GROQ_API_KEY, OPENROUTER_API_KEY and GEMINI_API_KEY; about 36 short requests, all on free plans.
+Needs GROQ_API_KEY, OPENROUTER_API_KEY and GEMINI_API_KEY; 36 short requests, together less than a cent.
 """
 
 from __future__ import annotations
@@ -44,15 +44,15 @@ They should sound like a real person on the phone, and differ in length (4 to 22
 One sentence per line, no numbering, no quotation marks, no comments."""
 GROQ, ROUTER, GOOGLE = ("https://api.groq.com/openai/v1", "GROQ_API_KEY"), ("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY"), \
     ("https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY")
-WRITERS = {"gemini-flash": (*GOOGLE, "gemini-3.5-flash", {"reasoning_effort": "low"}),
+WRITERS = {"gemini-3.1-flash-lite": (*GOOGLE, "gemini-3.1-flash-lite", {}),
+           "gemini-3.5-flash-lite": (*GOOGLE, "gemini-3.5-flash-lite", {}),
            "gpt-oss-120b": (*GROQ, "openai/gpt-oss-120b", {"reasoning_effort": "low"}),
-           "glm": (*ROUTER, "z-ai/glm-5.3:free", {"reasoning": {"enabled": False}}),
-           "gemma": (*ROUTER, "google/gemma-4-31b-it:free", {"reasoning": {"enabled": False}})}
+           "mistral-small": (*ROUTER, "mistralai/mistral-small-3.2-24b-instruct", {})}
 
 
 async def one(c: httpx.AsyncClient, who: str, kind: str, what: str, n: int, speak: bool) -> list[dict[str, object]]:
     url, key, model, extra = WRITERS[who]
-    for wait in (6, 15, 25, 0):
+    for wait in (4, 10, 0):
         try:
             r = await c.post(f"{url}/chat/completions", headers={"Authorization": f"Bearer {os.environ[key]}"}, json={
                 "model": model, "temperature": 1.0, "max_tokens": 2500, **extra,
@@ -68,7 +68,7 @@ async def one(c: httpx.AsyncClient, who: str, kind: str, what: str, n: int, spea
 
 
 async def main(out: str) -> None:
-    async with httpx.AsyncClient(timeout=60) as c:
+    async with httpx.AsyncClient(timeout=20) as c:
         async def writer(who: str) -> list[dict[str, object]]:
             few, rows = asyncio.Semaphore(3), []
 
