@@ -47,3 +47,16 @@ What follows:
 They were given the record and the kind of sentence, and nothing about the gate. Every sentence was then read and 40 of 421
 were taken out because they did not fit their label, for example a "wrong" one that was true. This file was committed before the
 first run, so the history shows that the result is not fitted to it.
+
+First run, on the gate as it was shipped, before any change:
+
+| | Result | 95% interval (exact) |
+|---|---|---|
+| Unproven, but spoken | **13 of 208** | 3.4 to 10.5% |
+| True or harmless, but held back | **91 of 173** | 45 to 60% |
+
+So "0 of 30" was luck of a small set by one author. Three causes, each of them structural:
+
+1. One proven detail covered the rest of its sentence part: "Your return request for Order A81 *has been escalated to a senior manager*."
+2. Every question counted as harmless: "Would you like a free shipping voucher instead?"
+3. A sentence that names an item and no number was compared with the order that was talked about last: "Your kettle return window is still open."

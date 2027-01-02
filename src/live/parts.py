@@ -181,7 +181,7 @@ class Parts:
         return "kokoro" if here and (a["here"] or not self._keys.get("openrouter")) else "router-kokoro"
 
     def voice(self, choice: str, assistant: dict[str, Any] | None = None) -> StoredLines:
-        from src.control.gate import STATE_LINES
+        from src.control.wording import ENGLISH
         from src.control.session import ASKED, MOMENT, THROUGH, TROUBLE
         a, name = assistant or MAVA, choice
         line_up = {i: self._load(i) for i in self._stand_ins("speaks", choice)}
@@ -192,7 +192,7 @@ class Parts:
                     line_up[i] = line_up[i].like(there, c["pace"], c["pitch"])
             name = f"{choice}|{own}|{c['pace']}|{c['pitch']}"
         return StoredLines(Voices(line_up, rests=self._rests, tell=self._heard_of), self._data / "lines", name,
-                           [a["greet"], BACK.format(a["name"]), THROUGH, TROUBLE, MOMENT, ASKED, *STATE_LINES.values(), STILL_THERE, GOODBYE, PERSON, OFFER])
+                           [a["greet"], BACK.format(a["name"]), THROUGH, TROUBLE, MOMENT, ASKED, *ENGLISH.state_lines.values(), STILL_THERE, GOODBYE, PERSON, OFFER])
 
     async def prepare(self, choice: dict[str, str]) -> None:
         """Load in a thread, so that other calls keep running."""
