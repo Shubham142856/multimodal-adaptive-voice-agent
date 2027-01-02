@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import secrets
 import time
 import uuid
 from datetime import datetime
@@ -26,6 +27,7 @@ from src.control.turns import Frame, TurnConfig, TurnMachine
 from .assistants import MAVA, rules_for, sentences, tools_of
 from .ears import FRAME_MS, Frames
 from .numbers import Numbers
+from .receipt import PHOTOS, Receipts, make
 from .record import Shelf, Tape, deeds
 from .patience import Patience
 from .shop import CUSTOMERS, Shop
@@ -35,6 +37,7 @@ STILL_THERE = "Are you still there?"
 GOODBYE = "I'll end the call here. Goodbye."
 BACK = "This is {} again. Is there anything else I can help with?"
 WAITING = "A colleague has been told. I'm still here if you need anything else."
+PHOTO = "Thank you, your photo has arrived."
 PERSON = "I've told a colleague that you would like to talk to a person."
 OFFER = "I can't answer that myself. Should a colleague help you?"
 
@@ -64,7 +67,8 @@ class Desk:
     """Open calls, refunds that wait for a decision, and what was decided."""
 
     def __init__(self, shop: Shop, ledger: Any, shelf: Shelf | None = None, trouble: Callable[[], str] = lambda: "",
-                 numbers: Numbers | None = None, patience: Patience | None = None) -> None:
+                 numbers: Numbers | None = None, patience: Patience | None = None, receipts: Receipts | None = None) -> None:
+        self.receipts = receipts or Receipts()
         self.patience = patience or Patience()
         self._trouble, self.numbers = trouble, numbers
         self.shop, self.ledger, self.shelf = shop, ledger, shelf or Shelf()
@@ -76,6 +80,7 @@ class Desk:
 
     def requested(self, action_id: str, call: "LiveCall") -> None:
         self._owner[action_id], self._asked[action_id] = call, call.last_said
+        self.receipts.about_order(call.id, self.ledger.get(action_id).args["order_id"])
 
     def decide(self, action_id: str, approve: bool, approver: str) -> None:
         call = self._owner.get(action_id)
@@ -95,7 +100,7 @@ class Desk:
         show = [{"action_id": a.id, "order_id": a.args["order_id"], "amount": a.args["amount"], "state": a.state.value,
                  "name": CUSTOMERS.get(a.customer_id, a.customer_id), "since": a.changed_at, "asked": self._asked.get(a.id, ""),
                  "on_call": (o := self._owner.get(a.id)) is not None and o.id in self.calls, "call_id": o.id if o else "", "approver": a.approver,
-                 "order": self.shop.order_for(a.customer_id, a.args["order_id"])} for a in rows]
+                 "order": self.shop.order_for(a.customer_id, a.args["order_id"]), "photos": self.receipts.photos(a.customer_id, a.args["order_id"])} for a in rows]
         return {"now": time.time(), "trouble": self._trouble(),
                 "calls": [{"id": c.id, "name": c.name, "assistant": c.assistant["name"], "by": c.assistant["id"], "taken": c.taken, "since": c.since, "wants_person": c.wants_person, "lines": c.lines[-6:]}
                           for c in self.calls.values()],
@@ -129,6 +134,7 @@ class LiveCall:
     def __init__(self, ws: WebSocket, desk: Desk, parts: Any, choice: dict[str, str], customer_id: str,
                  quiet_s: float = 12, longest_s: float = 900, assistant: dict[str, Any] = MAVA) -> None:
         self.id, self.name, self.since = uuid.uuid4().hex[:8], CUSTOMERS[customer_id], time.time()
+        self.key, self.photos = secrets.token_urlsafe(18), 0        # whoever has the key sees the receipt, so it is in no record
         self.lines: list[dict[str, str]] = []
         self.wants_person, self.last_said, self.assistant = False, "", assistant
         self.session: Session | None = None
@@ -277,6 +283,7 @@ class LiveCall:
         self._desk.changed()
         jobs = [asyncio.ensure_future(j) for j in (self._send(), self._receive(), self._watch())]
         try:
+            self._out.put_nowait(json.dumps(protocol.event("call.key", 0, key=self.key)))
             self.session.start()
             await asyncio.wait(jobs[1:], return_when=asyncio.FIRST_COMPLETED)
             self._desk.calls.pop(self.id, None)
@@ -294,7 +301,23 @@ class LiveCall:
                 j.cancel()
             await asyncio.wait(jobs)
 
+    def photo(self, jpeg: bytes) -> None:
+        """The caller sent a picture. The model is told that there is one and never what is on it, because it cannot know."""
+        if self.photos >= PHOTOS:
+            raise OverflowError
+        self.photos += 1
+        s = self.session
+        order = (s.evidence.about or "").removeprefix("order:") if (s.evidence.about or "").startswith("order:") else ""
+        self._desk.receipts.add_photo(self.id, self._customer, order, jpeg)
+        self._event(protocol.event("photo.received", s.now(), order_id=order))
+        s.note(f"The caller has sent a photo{f' about order {order}' if order else ''}. You can't see it. A colleague sees it beside the refund request.")
+        s.announce(PHOTO)
+        self._desk.changed()
+
     async def _keep(self) -> None:
+        if kept := make(self.tape.log, self._desk.receipts.sent(self.id), self._was_wanted, at=self.since, customer=self._customer,
+                        assistant={k: self.assistant[k] for k in ("name", "business", "col")}):
+            self._desk.receipts.put(self.key, kept)
         if not any(l["who"] == "caller" for l in self.lines):
             return
         did = deeds(self.tape.log) + (["Told a colleague that a person was wanted"] if self._was_wanted else [])

@@ -176,6 +176,10 @@ class Session:
         self._emit("session.started", customer_id=self.customer_id)
         self._say_alone(self._opening)
 
+    def note(self, text: str) -> None:
+        """Something the model should know from now on."""
+        self.history.append(Message("note", text))
+
     def announce(self, text: str) -> None:
         """Say a fixed line as soon as nobody is talking."""
         if not self.away:

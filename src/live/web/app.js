@@ -10,6 +10,7 @@ import { Feed, Mine } from './studio/feed.js';
 import { Picture } from './studio/picture.js';
 import { COL, Lights, ico, isDark, moment, printOf, room, shape, still } from './studio/lights.js';
 import { Facts } from './studio/facts.js';
+import { address, load, rows } from './receipt.js';
 
 const $ = id => document.getElementById(id), body = document.body, bound = (x, a, b) => Math.min(b, Math.max(a, x));
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -75,15 +76,15 @@ setInterval(() => { if (document.hidden) on?.tick(); }, 250);          // a hidd
 
 class Live extends Mine {
   live = true;
-  constructor() { super({ event: (_, e) => { if (e.type === 'deaf') { this.problem = this.noMic; $('mute').hidden = true; $('text').focus(); } } }); this.assistant = who; }
+  constructor() { super({ event: (_, e) => { if (e.type === 'call.key') this.key = e.key; else if (e.type === 'deaf') { this.problem = this.noMic; $('mute').hidden = true; $('text').focus(); } } }); this.assistant = who; }
   ended(rec, why) {
-    on = null; if (rec.log.some(e => e.type === 'play')) return review(rec);
+    on = null; rec.key = this.key; if (rec.log.some(e => e.type === 'play')) return review(rec);
     view('before'); set($('sorry'), why === 'Call ended' ? '' : why + '. Please try again.');
   }
 }
 async function ring(withMic) {
   $('start').disabled = $('typing').disabled = true; set($('sorry'), ''); const line = new Live(); set($('me'), 'You');
-  $('mute').hidden = !withMic; $('mute').setAttribute('aria-pressed', false); label($('mute'), 'mic', 'Mute'); $('person').disabled = false; label($('person'), 'person', 'Talk to a person');
+  $('mute').hidden = !withMic; $('mute').setAttribute('aria-pressed', false); label($('mute'), 'mic', 'Mute'); $('photo').disabled = false; label($('photo'), 'camera', 'Add a photo'); $('person').disabled = false; label($('person'), 'person', 'Talk to a person');
   on = line; view('call'); if (!withMic) $('text').focus();
   try { await line.open(withMic, { assistant: who.id }); } finally { $('start').disabled = $('typing').disabled = false; }
 }
@@ -128,6 +129,18 @@ function review(rec, play) {
     return make('li', {}, at, said, wait);
   }));
   if (play) on.play();
+  $('receipt').hidden = true; if (rec.key) load(rec.key).then(r => { if (!r || on?.rec !== rec) return; $('receipt-rows').replaceChildren(...rows(r)); label($('copy'), 'link', 'Copy the link'); $('receipt').hidden = false; }).catch(() => { });
+}
+
+/* A photo is drawn anew before it leaves this device: smaller, and without the place where it was taken. */
+async function photo(file) {
+  const b = $('photo'), call = on, say = (sign, text, free) => { if (on !== call) return; label(b, sign, text); b.disabled = !free; }; say('camera', 'Sending');
+  try {
+    const img = await createImageBitmap(file, { imageOrientation: 'from-image' }), k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * k), height: Math.round(img.height * k) });
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .85));
+    const r = await fetch('api/photo', { method: 'POST', body: blob, headers: { 'X-Call-Key': call.key } }); if (r.status === 429) return say('check', 'No more photos'); if (!r.ok) throw 0;
+    say('check', 'Photo sent', true); setTimeout(() => say('camera', 'Add another', true), 2500);
+  } catch { say('camera', 'Try another photo', true); }
 }
 
 /* ── buttons ───────────────────────────────────────────────────────────── */
@@ -139,6 +152,8 @@ $('again').onclick = () => { on?.pause(); on = null; who = setup?.assistant || M
 $('end').onclick = () => on?.hangUp();
 $('mute').onclick = () => { const m = on.mic.muted = !on.mic.muted; $('mute').setAttribute('aria-pressed', m); label($('mute'), m ? 'off' : 'mic', m ? 'Unmute' : 'Mute'); };
 $('person').onclick = () => { on?.send('person.wanted'); $('person').disabled = true; label($('person'), 'check', 'A colleague knows'); };
+$('photo').onclick = () => $('file').click(); $('file').onchange = () => { const f = $('file').files[0]; $('file').value = ''; if (f && on?.live) photo(f); };
+$('copy').onclick = async () => { const a = address(on.rec.key); try { await navigator.clipboard.writeText(a); label($('copy'), 'check', 'Copied'); setTimeout(() => label($('copy'), 'link', 'Copy the link'), 2500); } catch { open(a, '_blank', 'noopener'); } };
 $('type').onsubmit = e => { e.preventDefault(); const text = $('text').value.trim(); if (text && on?.live) { on.send('caller.typed', { text }); $('text').value = ''; } };
 $('play').onclick = () => on.playing_ ? on.pause() : on.play();
 $('light').onclick = () => { room.turn(); tint(); };

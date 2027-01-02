@@ -45,6 +45,8 @@ TO_CLIENT: dict[str, tuple[str, ...]] = {
     "person.joined": ("clause_id",),                        # a colleague talks now; their sound carries this id, at 16 kHz
     "person.left": (),
     "session.ended": ("reason",),
+    "call.key": ("key",),                                   # opens this call's receipt, and lets the caller send photos. For them alone
+    "photo.received": ("order_id",),
 }
 
 FROM_CLIENT: dict[str, dict[str, type]] = {

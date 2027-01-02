@@ -17,7 +17,7 @@ def main() -> None:
     options = Options(host=env("LIVE_HOST", "127.0.0.1"), port=int(env("LIVE_PORT", "8100")), staff_key=env("LIVE_STAFF_KEY", ""),
                       names=tuple(n.strip() for n in env("LIVE_NAMES", "").split(",") if n.strip()),
                       data=Path(env("LIVE_DATA", "data/live")), keep=int(env("LIVE_KEEP_CALLS", "12")),
-                      numbers=int(env("LIVE_KEEP_NUMBERS", "400")))
+                      numbers=int(env("LIVE_KEEP_NUMBERS", "400")), receipts=int(env("LIVE_KEEP_RECEIPTS", "30")))
     try:
         options.check()
     except ValueError as e:

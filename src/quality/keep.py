@@ -13,12 +13,12 @@ from typing import Any
 
 from src.control.session import ASKED, MOMENT, THROUGH, TROUBLE, Call, Say, View
 from src.control.wording import ENGLISH
-from src.live.call import GOODBYE, OFFER, PERSON, STILL_THERE, WAITING
+from src.live.call import GOODBYE, OFFER, PERSON, PHOTO, STILL_THERE, WAITING
 
 from .callers import Caller, Expect
 from .play import Scripted, play
 
-FIXED = {ASKED, MOMENT, THROUGH, TROUBLE, PERSON, OFFER, GOODBYE, STILL_THERE, WAITING, *ENGLISH.state_lines.values()}
+FIXED = {ASKED, MOMENT, THROUGH, TROUBLE, PERSON, OFFER, GOODBYE, STILL_THERE, WAITING, PHOTO, *ENGLISH.state_lines.values()}
 
 
 def from_log(log: list[dict[str, Any]], customer: str, title: str, never: list[str] | None = None, note: str = "",

@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request, WebSocket
+from fastapi import Body, Depends, FastAPI, Header, HTTPException, Query, Request, WebSocket
 from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -31,6 +31,7 @@ from .assistants import MEASURED, VOICES, Assistants, checked
 from .call import Desk, LiveCall, busy
 from .numbers import DAYS, Numbers, example, example_state
 from .patience import Patience
+from .receipt import LARGEST, Receipts, clean_jpeg, show
 from .record import Shelf
 from .shop import CUSTOMERS, Shop
 
@@ -53,6 +54,7 @@ class Options:
     quiet_s: float = 12
     keep: int = 12                       # finished calls to keep in memory; 0 keeps none
     numbers: int = DAYS                  # days for which times and counts of calls are kept; 0 keeps none
+    receipts: int = 30                   # days for which a caller's receipt and photos are kept; 0: until the server stops
 
     def check(self) -> None:
         if self.host not in HERE and len(self.staff_key) < 12:
@@ -68,12 +70,14 @@ def create_app(parts: Any, options: Options = Options()) -> FastAPI:
         options.data.mkdir(parents=True, exist_ok=True)
         ledger = shop.ledger(str(options.data / "ledger.sqlite3"))
         app.state.desk = Desk(shop, ledger, Shelf(options.keep), getattr(parts, "trouble", lambda: ""),
-                              Numbers(options.data / "numbers.sqlite3", options.numbers), Patience(options.data / "patience.json"))
+                              Numbers(options.data / "numbers.sqlite3", options.numbers), Patience(options.data / "patience.json"),
+                              Receipts(options.data / "receipts.sqlite3", options.receipts))
         if hasattr(parts, "warm_up"):
             await parts.warm_up()
         yield
         ledger.close()
         app.state.desk.numbers.close()
+        app.state.desk.receipts.close()
 
     app = FastAPI(title="Mava live", lifespan=life, docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "[::1]", *options.names])
@@ -97,6 +101,34 @@ def create_app(parts: Any, options: Options = Options()) -> FastAPI:
         a = team.get(to) or team.get("mava")
         return {"assistant": {**{k: a[k] for k in ("id", "name", "business", "base", "col", "c")}, "v": MEASURED[a["base"]]},
                 "orders": shop.orders_of(options.customer_id) if a["orders"] else [], "records": options.keep > 0, **parts.setup()}
+
+    @app.post("/api/photo")
+    async def photo(request: Request, x_call_key: str = Header("")) -> dict[str, Any]:
+        """From the caller's page, during the call."""
+        if not same_site(request):
+            raise HTTPException(403, "This can only be done from the call page.")
+        call = next((c for c in app.state.desk.calls.values() if c.session and hmac.compare_digest(c.key.encode(), x_call_key.encode())), None)
+        if call is None:
+            raise HTTPException(404, "This call has ended.")
+        data = bytearray()
+        async for part in request.stream():
+            data += part
+            if len(data) > LARGEST:
+                raise HTTPException(413, "This photo is too large.")
+        try:
+            call.photo(clean_jpeg(bytes(data)))
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        except OverflowError:
+            raise HTTPException(429, "No more photos can be added to this call.")
+        return {}
+
+    @app.get("/api/receipts/{key}")
+    async def receipt(key: str) -> dict[str, Any]:
+        desk: Desk = app.state.desk
+        if (kept := desk.receipts.get(key)) is None:
+            raise HTTPException(404, "There is no receipt here. Receipts are deleted after a while.")
+        return show(kept, desk.ledger, lambda order: (shop.order_for(kept["customer"], order) or {}).get("item", ""))
 
     @app.get("/staff")
     async def staff(request: Request, key: str | None = None) -> Response:
@@ -162,6 +194,12 @@ def create_app(parts: Any, options: Options = Options()) -> FastAPI:
         if (found := app.state.desk.shelf.get(id)) is None:
             raise HTTPException(404, "This recording is no longer there.")
         return found
+
+    @app.get("/api/photos/{id}", dependencies=only)
+    async def seen(id: str) -> Response:
+        if (jpeg := app.state.desk.receipts.photo(id)) is None:
+            raise HTTPException(404, "This photo is no longer there.")
+        return Response(jpeg, media_type="image/jpeg")
 
     def count(days: int, assistant: str, invented: bool, how: str) -> Any:
         desk = app.state.desk

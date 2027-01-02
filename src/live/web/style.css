@@ -28,3 +28,10 @@ body:not([data-view=before]) .door,body[data-view=before] .talking,body:not([dat
  .bar .btn{padding:0 14px}.player{grid-template-columns:auto 1fr auto;gap:10px 14px}.player .print{grid-column:1/-1;order:-1}.player #clock{text-align:center}
  #exchanges li{grid-template-columns:1fr;gap:8px}.at{min-height:30px}.took{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.took .parts{width:84px;margin:0}
 }
+/* what the caller keeps */
+.receipt{list-style:none;padding:0;margin-top:10px}.receipt li{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px 24px;padding:20px 0}.receipt li+li{border-top:1px solid var(--line)}
+.receipt .state{color:var(--soft);font-weight:560;line-height:1.38}.receipt .money .state{color:var(--a)}.receipt .succeeded .state{color:#3fe0aa}.receipt .refused .state,.receipt .failed .state{color:var(--bad)}:root[data-theme=light] .receipt .succeeded .state{color:#0a7f5a}
+.receipt p{font-size:20px;line-height:1.38;max-width:60ch}.receipt .soft{font-size:17px}.receipt .small{font-size:14px;margin-top:4px;font-variant-numeric:tabular-nums}.receipt .facts{padding:8px 0 0}
+#receipt{padding-bottom:36px;margin-bottom:36px;border-bottom:1px solid var(--line)}#receipt .top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}#receipt>.small{margin-top:10px}
+.paper main{max-width:820px;margin:0 auto;padding-top:clamp(36px,10vh,110px);padding-bottom:80px}.paper .sub{font-size:18px;margin:14px 0 26px}
+@media(max-width:820px){.receipt li{grid-template-columns:1fr}.bar #photo,.bar #person{flex:1}}
