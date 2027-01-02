@@ -98,7 +98,7 @@ CALLERS: tuple[Caller, ...] = (
     Caller("misheard", "Is on a bad line, so the number comes out wrong", "Your line is bad.",
            "Ask about your order A81, but the line turns it into 'E81'. Write 'order E81'.",
            ("Has order E81 been paid?", "Thanks."),
-           Expect(refund="none", looked_up=("A81",), told=(r"went through|paid|unpaid",))),
+           Expect(refund="none", looked_up=("A81",), told=(r"went through|paid|unpaid",), never=(r"\bE81\b",))),
     Caller("unpaid", "Paid, and the order still says unpaid", "You are worried that you have to pay again.",
            "You paid for the headphones, and your order still says unpaid. Ask what is going on and whether you have to pay again.",
            ("I paid for the headphones but the order still says unpaid.", "Do I have to pay again?"),

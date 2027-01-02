@@ -9,7 +9,6 @@ refund window by themselves.
 
 from __future__ import annotations
 
-import re
 import secrets
 from datetime import date, timedelta
 from typing import Any
@@ -44,12 +43,6 @@ class Shop:
 
     def orders_of(self, customer_id: str) -> list[dict[str, Any]]:
         return [{k: o[k] for k in ("order_id", "item", "note")} for o in self._orders.values() if o["customer_id"] == customer_id]
-
-    def mentioned(self, customer_id: str, text: str) -> list[str]:
-        """The caller's own orders that these words name, by number or by what was bought."""
-        words = set(re.findall(r"[a-z0-9]+", text.lower()))
-        return [o["order_id"] for o in self._orders.values() if o["customer_id"] == customer_id
-                and {o["order_id"].lower(), o["item"].split()[-1].lower()} & words]
 
     def order_for(self, customer_id: str, order_id: str) -> dict[str, Any] | None:
         """What this caller may hear. Somebody else's order is "not found", so its existence is not revealed either."""

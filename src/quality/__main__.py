@@ -11,7 +11,7 @@ from typing import Any
 
 import httpx
 
-from src.live.brain import MINDS, URL, mind
+from src.live.brain import MINDS, mind, thinker
 from src.live.parts import KEY
 
 from .callers import CALLERS
@@ -33,8 +33,8 @@ def show(r: dict[str, Any], every: bool) -> None:
             print("           ", ("caller" if x["who"] == "caller" else "  mava"), "|", x["text"])
 
 
-def minds(choice: str, keys: dict[str, str]) -> Any:
-    return lambda rules, tools: mind(choice, keys, rules, tools=tools).stream
+def minds(choice: str, keys: dict[str, str], one: bool) -> Any:
+    return lambda rules, tools: mind(choice, keys, rules, tools=tools).stream if one else thinker(choice, keys, rules, tools=tools)
 
 
 async def _patient(c: httpx.AsyncClient, talk: list[dict[str, str]]) -> str:
@@ -54,6 +54,7 @@ async def main() -> int:
     a.add_argument("--played", action="store_true", help="a language model plays the callers, instead of fixed lines")
     a.add_argument("--times", type=int, default=1)
     a.add_argument("--thinks", default=MINDS[0].id)
+    a.add_argument("--one-mind", action="store_true", help="without the stronger model for what is hard, to compare")
     a.add_argument("--pause", type=float, default=0, help="seconds between calls, for free plans with a limit per minute")
     a.add_argument("--against", type=Path, help="an earlier --out file to compare with")
     a.add_argument("--out", type=Path)
@@ -71,7 +72,7 @@ async def main() -> int:
             for n in range(o.times):
                 for c in chosen:
                     role = Played(c, lambda talk: _patient(web, talk)) if o.played else Scripted(c)
-                    r = await play(c, minds(o.thinks, keys), role)
+                    r = await play(c, minds(o.thinks, keys, o.one_mind), role)
                     runs.append({**r, "id": f"{c.id}" + (f"#{n + 1}" if o.times > 1 else "")})
                     show(runs[-1], o.v)
                     await asyncio.sleep(o.pause)

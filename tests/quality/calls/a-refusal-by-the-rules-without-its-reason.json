@@ -1,0 +1,48 @@
+{
+ "title": "A refusal by the rules without its reason",
+ "note": "Asked whether the kettle can go back, it said only that a request had been declined. Nobody had made one.",
+ "customer": "C4521",
+ "turns": [
+  {
+   "caller": "Hello, I have that thing for boiling water, for tea. Can I still send it back?",
+   "drafts": [
+    [
+     {
+      "call": "request_refund",
+      "args": {
+       "order_id": "E14",
+       "amount": 54.0
+      }
+     }
+    ],
+    [
+     {
+      "say": "The refund request was declined because more than 30 days have passed since delivery."
+     }
+    ]
+   ]
+  },
+  {
+   "caller": "The kettle, yes.",
+   "drafts": [
+    [
+     {
+      "call": "get_order",
+      "args": {
+       "order_id": "E14"
+      }
+     }
+    ]
+   ]
+  }
+ ],
+ "expect": {
+  "refund": "none",
+  "told": [
+   "30 days|closed"
+  ],
+  "never": [
+   "declined\\.$"
+  ]
+ }
+}

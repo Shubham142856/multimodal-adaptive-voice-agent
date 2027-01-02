@@ -37,18 +37,19 @@ class Meant:
     ask: tuple[str, ...] = ()        # otherwise: read these out
 
 
-def identify(heard: str, orders: Sequence[str], prior: Mapping[str, float] | None = None,
+def identify(heard: str | Sequence[str], orders: Sequence[str], prior: Mapping[str, float] | None = None,
              unknown: float = 0.05, wrong_costs: float = 20) -> Meant:
-    """``prior``: how likely each order is before listening (the one just talked about, the newest one)."""
-    said = _clean(heard)
+    """``heard``: one reading, or all readings of the same sounds ("E four ten" is E410 or E14).
+    ``prior``: how likely each order is before listening (the one just talked about, the newest one)."""
+    ways = [w for w in map(_clean, [heard] if isinstance(heard, str) else heard) if w]
     mine = list(dict.fromkeys(o.upper() for o in orders))
-    if not said or not mine:
+    if not ways or not mine:
         return Meant(None, 0.0, False)
     weight = {o: max(1e-6, (prior or {}).get(o, 1.0)) for o in mine}
     total = sum(weight.values())
-    score = {o: (1 - unknown) * weight[o] / total * channel(said, _clean(o)) for o in mine}
+    score = {o: (1 - unknown) * weight[o] / total * max(channel(w, _clean(o)) for w in ways) for o in mine}
     nobody = unknown
-    for c in said:
+    for c in min(ways, key=len):
         nobody *= 0.1 if c.isdigit() else _STRANGER
     whole = nobody + sum(score.values())
     best = max(mine, key=score.__getitem__)
@@ -113,3 +114,68 @@ def heard_ids(text: str) -> list[str]:
 
 def _clean(x: str) -> str:
     return re.sub(r"[^A-Z0-9]", "", x.upper())
+
+
+# ── numbers that come as words ──────────────────────────────────────────────
+# A telephone takes away everything above 3400 Hz, and with it the difference between "B" and "be". Recognisers then write
+# words: "order at eighty one", "B two zero seven", "E four ten". So words are read by their sound.
+
+_LETTERS = {w: letter for letter, words in {
+    "A": "a ay hey eh at hay", "B": "b be bee being", "C": "c see sea", "D": "d dee", "E": "e he ee eat each", "F": "f eff ef", "G": "g gee",
+    "H": "h aitch", "I": "i eye", "J": "j jay", "K": "k kay", "L": "l el ell", "M": "m em", "N": "n en", "O": "o oh owe", "P": "p pee pea",
+    "Q": "q cue queue", "R": "r are our", "S": "s ess as", "T": "t tea tee", "U": "u you", "V": "v vee we", "X": "x ex", "Y": "y why", "Z": "z zee zed",
+}.items() for w in words.split()}
+_ONLY_LETTERS = frozenset("b c d e f g h j k l m n p q r s t u v x y z bee dee gee jay kay zee zed aitch".split())
+_DIGITS = {w: str(i) for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
+                                           "seventeen eighteen nineteen".split())}
+_DIGITS |= {w: str(i * 10) for i, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
+_SOUNDS = {"oh": "0", "o": "0", "to": "2", "too": "2", "for": "4", "won": "1", "ate": "8"}         # only inside a number
+_TEEN_WORDS = frozenset("teen ten tim team tin".split())
+_CONTEXT = frozenset("order auto number numbers reference ref parcel about".split())
+_UNITS = frozenset("""dollar dollars rupee rupees euro euros pound pounds cent cents percent day days week weeks month months year years hour hours
+    minute minutes second seconds time times people person street road avenue am pm o'clock items pieces of or st nd rd th january february march april
+    may june july august september october november december""".split())
+
+
+def spoken_ids(text: str) -> list[tuple[str, ...]]:
+    """All readings of everything that sounds like an order number and is not written as one."""
+    words = re.findall(r"[a-z]+(?:'[a-z]+)?|\d+", text.lower())
+    out, i = [], 0
+    while i < len(words):
+        if words[i] not in _DIGITS and not words[i].isdigit():
+            i += 1
+            continue
+        start = i
+        while i < len(words) and (words[i] in _DIGITS or words[i].isdigit() or i > start and words[i] in _SOUNDS or words[i] in _TEEN_WORDS and i > start):
+            i += 1
+        run, before = words[start:i], words[:start]
+        if before and before[-1] == "for" and len(before) > 1 and before[-2] in _ONLY_LETTERS:
+            run, before = ["for", *run], before[:-1]
+        if i < len(words) and words[i] in _UNITS:
+            continue
+        last = before[-1] if before else ""
+        told = any(w in _CONTEXT for w in before[-4:])
+        letter = _LETTERS.get(last, "") if last in _ONLY_LETTERS or told else ""
+        if not letter and last in _LETTERS and not told or not letter and not told:
+            continue
+        if ways := [w for w in _readings(run) if 2 <= len(w) <= 6]:
+            out.append(tuple(letter + w for w in ways))
+    for m in re.finditer(r"\b([b-z]|a(?= for))[ -](?:for|four) (?:tim|team|teen|tin)\b", text, re.I):          # no number word is left in it
+        out.append((m[1].upper() + "14",))
+    return out
+
+
+def _readings(run: list[str]) -> list[str]:
+    """Digit by digit ("two zero seven"), in tens ("eighty one"), and with a "teen" that was heard as "ten"."""
+    def tens(ws: list[str]) -> str:
+        got, k = "", 0
+        while k < len(ws):
+            d = _DIGITS.get(ws[k]) or _SOUNDS.get(ws[k]) or (ws[k] if ws[k].isdigit() else "")
+            if len(d) == 2 and d[1] == "0" and ws[k] in _DIGITS and d != "10" and k + 1 < len(ws) and len(n := _DIGITS.get(ws[k + 1], "")) == 1 and n != "0":
+                d, k = d[0] + n, k + 1
+            got, k = got + d, k + 1
+        return got
+    ways = [tens(run)]
+    if len(run) > 1 and run[-1] in _TEEN_WORDS and len(unit := _DIGITS.get(run[-2]) or _SOUNDS.get(run[-2], "")) == 1:
+        ways.append(tens(run[:-2]) + "1" + unit)
+    return list(dict.fromkeys(ways))

@@ -20,18 +20,21 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 from src.control import protocol
 from src.control.actions import GrantError, PolicyRefusal, State
 from src.control.gate import CommitmentGate
-from src.control.session import Call, Session, Tool, View
+from src.control.session import Call, Message, Session, Tool, View
 from src.control.turns import Frame, TurnConfig, TurnMachine
 
 from .assistants import MAVA, rules_for, sentences, tools_of
 from .ears import FRAME_MS, Frames
 from .numbers import Numbers
 from .record import Shelf, Tape, deeds
+from .patience import Patience
 from .shop import CUSTOMERS, Shop
+from .understood import understood
 
 STILL_THERE = "Are you still there?"
 GOODBYE = "I'll end the call here. Goodbye."
 BACK = "This is {} again. Is there anything else I can help with?"
+WAITING = "A colleague has been told. I'm still here if you need anything else."
 PERSON = "I've told a colleague that you would like to talk to a person."
 OFFER = "I can't answer that myself. Should a colleague help you?"
 
@@ -39,6 +42,7 @@ _ASKS = re.compile(r"\b(?:person|human|colleague|someone|somebody|agent|represen
                    r"transfer me|call me back)\b", re.I)
 _YES = re.compile(r"(?:oh |um |uh )?(?:yes|yeah|yep|yup|sure|ok|okay|please|go ahead|do that|that would|alright|all right|fine|great|of course|"
                   r"definitely|absolutely|i would|i'd)\b", re.I)
+_MONEY = re.compile(r"\b(?:refund|money|pay|approve|cancel|return|replace)", re.I)
 _NO = re.compile(r"(?:no|nope|nah|not)\b|.*\b(?:don't|do not) (?:want|need)\b", re.I)
 
 
@@ -49,11 +53,19 @@ def wants_person(text: str, before: str) -> bool:
     return bool(_ASKS.search(text) or _YES.match(text.strip()) and before.rstrip().endswith("?") and _ASKS.search(before))
 
 
+def agreed(text: str, before: str) -> bool:
+    """A plain yes to an offered colleague, and nothing else to answer. Then there is nothing left for the model to decide."""
+    asked = re.split(r"(?<=[.!?])\s+", before.strip())[-1]
+    return (asked.endswith("?") and bool(_ASKS.search(asked)) and not _MONEY.search(asked)
+            and len(text.split()) <= 8 and bool(_YES.match(text.strip())) and not _NO.match(text.strip()))
+
+
 class Desk:
     """Open calls, refunds that wait for a decision, and what was decided."""
 
     def __init__(self, shop: Shop, ledger: Any, shelf: Shelf | None = None, trouble: Callable[[], str] = lambda: "",
-                 numbers: Numbers | None = None) -> None:
+                 numbers: Numbers | None = None, patience: Patience | None = None) -> None:
+        self.patience = patience or Patience()
         self._trouble, self.numbers = trouble, numbers
         self.shop, self.ledger, self.shelf = shop, ledger, shelf or Shelf()
         self.calls: dict[str, LiveCall] = {}
@@ -140,14 +152,23 @@ class LiveCall:
         async def get_order(args: dict[str, Any]) -> dict[str, Any] | None:
             return shop.order_for(who, str(args["order_id"]))
 
+        def heard(text: str) -> list[Call | Message]:
+            before = next((m.text for m in reversed(s.history) if m.role == "agent"), "")
+            if agreed(text, before) and not self.wants_person:
+                return [Call("get_person", {})]
+            return understood(text, orders, (s.evidence.about or "").removeprefix("order:"), bent)
+
+        def bent(text: str, order: str) -> None:
+            s.evidence.add_tool_result("line", f"order:{order}", {"heard_as": text}, int(s.now()))
+
         s = Session(
-            customer_id=who, machine=TurnMachine(TurnConfig(frame_ms=FRAME_MS)), transcriber=p.ears(c["hears"]),
+            customer_id=who, machine=TurnMachine(TurnConfig(frame_ms=FRAME_MS, wait=self._desk.patience.wait)), transcriber=p.ears(c["hears"]),
             turn_model=p.turn_end(), brain=self._with_amount(p.mind(c["thinks"], rules_for(me, self.name, orders), tools_of(me))), voice=p.voice(c["speaks"], me),
             tools={"get_order": Tool(get_order, lambda a: f"order:{str(a['order_id']).strip().upper()}", ttl_ms=300_000)} if orders else {},
             actions={"request_refund": ("refund", shop.pay_back)} if refunds else {}, gate=CommitmentGate(judge=getattr(p, "judge", None)),
             ledger=self._desk.ledger, send=self._event, send_audio=self._audio, draft_from=0.1,
-            anticipate=lambda text: [Call("get_order", {"order_id": i}) for i in shop.mentioned(who, text)] if orders else [], bridge_after_ms=1300,
-            notices={"get_person": (self._want_person, PERSON, wants_person, OFFER)}, opening=me["greet"],
+            anticipate=heard, dead_end=lambda: WAITING if self.wants_person else OFFER, settle_ms=900, bridge_after_ms=1300,
+            notices={"get_person": (self._want_person, lambda: WAITING if self._was_wanted else PERSON, lambda text, before: self.wants_person or wants_person(text, before), OFFER)}, opening=me["greet"],
             partial_every_ms=getattr(p, "partial_every_ms", lambda hears: None)(c["hears"]))
         for o in orders:                # the caller is signed in: which orders are theirs is known from the start
             s.evidence.add_tool_result("account", f"order:{o['order_id']}", {"order_id": o["order_id"], "item": o["item"]}, 0)
@@ -260,6 +281,7 @@ class LiveCall:
             await asyncio.wait(jobs[1:], return_when=asyncio.FIRST_COMPLETED)
             self._desk.calls.pop(self.id, None)
             self.session.end(self._why)
+            self._desk.patience.learn(self.session.pauses)
             await self._keep()
             for q in (self._out, *self._watching):     # only now, so that the recording is there when they look for it
                 q.put_nowait(None)
@@ -286,6 +308,8 @@ class LiveCall:
         self._desk.shelf.keep(self.id, self.tape, about)
 
     def _want_person(self) -> None:
+        if self.wants_person:
+            return
         self.wants_person = self._was_wanted = True
         self._desk.changed()
 

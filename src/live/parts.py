@@ -19,8 +19,8 @@ from src.control.providers import FallbackChain
 
 from . import fetch
 from .assistants import MAVA, VOICE
-from .brain import MINDS, mind
-from .call import BACK, GOODBYE, OFFER, PERSON, STILL_THERE
+from .brain import MINDS, mind, thinker
+from .call import BACK, GOODBYE, OFFER, PERSON, STILL_THERE, WAITING
 from .ears import GroqWhisper, Listeners, NoOpinion, SpeechDetector, TurnEnd, parakeet, whisper
 from .voices import HostedVoice, KokoroVoice, StoredLines, Voices
 
@@ -171,7 +171,7 @@ class Parts:
         return mind(choice, self._keys, rules, self._ollama, None if choice == "ollama" else self.web(), tools)
 
     def mind(self, choice: str, rules: str, tools: list[dict[str, Any]] | None = None) -> Any:
-        return self.chain(choice, rules, tools).stream
+        return thinker(choice, self._keys, rules, ollama=self._ollama, client=None if choice == "ollama" else self.web(), tools=tools)
 
     def speaks_for(self, a: dict[str, Any]) -> str:
         """What can speak with this assistant's voice. Kokoro runs hosted or here; here only if it was asked for or has to be."""
@@ -192,7 +192,7 @@ class Parts:
                     line_up[i] = line_up[i].like(there, c["pace"], c["pitch"])
             name = f"{choice}|{own}|{c['pace']}|{c['pitch']}"
         return StoredLines(Voices(line_up, rests=self._rests, tell=self._heard_of), self._data / "lines", name,
-                           [a["greet"], BACK.format(a["name"]), THROUGH, TROUBLE, MOMENT, ASKED, *ENGLISH.state_lines.values(), STILL_THERE, GOODBYE, PERSON, OFFER])
+                           [a["greet"], BACK.format(a["name"]), THROUGH, TROUBLE, MOMENT, ASKED, *ENGLISH.state_lines.values(), STILL_THERE, GOODBYE, PERSON, OFFER, WAITING])
 
     async def prepare(self, choice: dict[str, str]) -> None:
         """Load in a thread, so that other calls keep running."""

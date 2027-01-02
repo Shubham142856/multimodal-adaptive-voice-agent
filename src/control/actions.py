@@ -50,7 +50,11 @@ _NOT_STAFF = {"", "agent", "assistant", "system", "caller", "customer"}
 
 
 class PolicyRefusal(Exception):
-    """A business rule says no. The message names the rule and is safe to log."""
+    """Refused by the rules. ``facts``: what may be told to the caller about the reason."""
+
+    def __init__(self, why: str, **facts: Any) -> None:
+        super().__init__(why)
+        self.facts = facts
 
 
 class GrantError(Exception):
@@ -118,7 +122,7 @@ class RefundPolicy:
         if not Decimal(0) < Decimal(args["amount"]) <= left:
             raise PolicyRefusal(f"amount: {args['amount']} is outside 0.01 to {left}")
         if order["days_since_delivery"] > self._window:
-            raise PolicyRefusal(f"window: more than {self._window} days since delivery")
+            raise PolicyRefusal(f"window: more than {self._window} days since delivery", return_window="closed", return_window_days=self._window)
 
 
 _SCHEMA = """

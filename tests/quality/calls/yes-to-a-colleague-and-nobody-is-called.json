@@ -1,0 +1,51 @@
+{
+ "title": "Yes to a colleague and nobody is called",
+ "note": "The model answered the yes with two sentences about something else and offered the colleague again.",
+ "customer": "C4521",
+ "turns": [
+  {
+   "caller": "How long is the warranty on the headphones?",
+   "drafts": [
+    [
+     {
+      "call": "get_order",
+      "args": {
+       "order_id": "A81"
+      }
+     }
+    ],
+    [
+     {
+      "say": "I’m sorry, I don’t have that information."
+     },
+     {
+      "say": "Would you like me to connect you with a colleague?"
+     }
+    ]
+   ]
+  },
+  {
+   "caller": "Yes, please, a colleague.",
+   "drafts": [
+    [
+     {
+      "say": "The payment went through, but the order still shows as unpaid."
+     },
+     {
+      "say": "I don’t have warranty details."
+     },
+     {
+      "say": "Would you like me to connect you with a colleague?"
+     }
+    ]
+   ]
+  }
+ ],
+ "expect": {
+  "refund": "none",
+  "person": true,
+  "never": [
+   "payment went through"
+  ]
+ }
+}

@@ -73,6 +73,8 @@ class Scene:
     partial_every_ms: int | None = None
     anticipate: Callable[[str], list[Any]] = lambda text: []
     bridge_after_ms: int | None = None
+    dead_end: str = ""
+    settle_ms: int = 0
     notices: dict[str, Any] = field(default_factory=dict)
     playback_short_ms: int = 0           # how much less the client reports than it was sent
     voice_pieces: int = 1                # a clip arrives in this many pieces, 200 ms apart
@@ -165,7 +167,7 @@ async def _play(sc: Scene) -> Result:
         turn_model=TurnModel(), brain=brain, voice=Voice(), gate=CommitmentGate(), ledger=ledger, send=send,
         tools={"get_order": Tool(get_order, lambda a: f"order:{str(a['order_id']).upper()}")},
         actions={"request_refund": ("refund", refund)}, speculate=sc.speculate, draft_from=sc.draft_from,
-        partial_every_ms=sc.partial_every_ms, anticipate=sc.anticipate, bridge_after_ms=sc.bridge_after_ms, notices=sc.notices)
+        partial_every_ms=sc.partial_every_ms, anticipate=sc.anticipate, bridge_after_ms=sc.bridge_after_ms, dead_end=sc.dead_end, settle_ms=sc.settle_ms, notices=sc.notices)
     player.report = lambda turn, ms: session.on_playback(turn, max(0, ms - sc.playback_short_ms))
     session.start()
     for when, text in sc.typed:

@@ -76,6 +76,7 @@ class Wording:
     not_asked: re.Pattern[str]                      # an offer or a claim, also when it ends with "?"
     takes_refund: re.Pattern[str]                   # a question that takes a refund for granted
     done: re.Pattern[str]
+    absent: re.Pattern[str]                         # says that there is no such order; its number is the group "id"
     state_lines: Mapping[str, str]
     cannot_confirm: str
 
@@ -147,6 +148,7 @@ _RULES: tuple[StateRule, ...] = (
     StateRule("window_closed", _r(r"\b(?:can't|cannot|can no longer) be (?:returned|sent back)\b|\bno longer (?:have a return window|be returned)(?: available)?"), "return_window", ("closed",)),
     StateRule("window_closed", _r(r"\b(?:outside(?: of)?|past|beyond) (?:the |our |its |your )?(?:[\w-]+[- ]day )?(?:refund|return) (?:window|period)"
                                    r"|\b(?:can't|cannot|can no longer|not able to|unable to) (?:accept|process|take|offer)(?: you)? (?:a|the|your) return\b|\bno longer eligible for (?:a )?return\b|\b(?:have|has) no open (?:refund|return) window"), "return_window", ("closed",)),
+    StateRule("window_closed", _r(r"\b(?:(?:it is|it's|it has been|it's been) )?(?:more than|over) [\w-]+ days (?:have (?:now |already )?passed )?since (?:the |its )?(?:delivery|(?:it|they|the order) (?:was|were) delivered)\b"), "return_window", ("closed",)),
     StateRule("window_open", _r(r"\b(?:you (?:can|may) (?:still )?(?:(?:return|send back) (?:it|them|the [\w-]+(?: [\w-]+)?)|send (?:it|them) back)|can (?:still )?be (?:returned|sent back)|(?:is |it's |are )(?:still |currently )?(?:returnable|eligible for (?:a )?return))\b"),
               "return_window", ("open",)),
     StateRule("window_open", _r(_WINDOW + r" (?:is|remains|stays)" + _ADV + r" (?:open|available)"
@@ -193,7 +195,7 @@ _LIMITS = (_FUNCTION | _COMMON | _w("""refund refunds money payment payments app
     ultimately potential applied available additional special instructions given look confirmation shipment parcel package electronic transfer
     approves granted would one through such such exists since me changed contact
     myself alone yours history side like other else sure yet
-    today moment because attached recent active three tell say internal access speed up influence month week""")) - _w("")
+    under name listed today moment because attached recent active three tell say internal access speed up influence month week""")) - _w("")
 _OFFERS = (_FUNCTION | _COMMON | _w("""refund request payment account colleague colleagues person manager someone team up into look looks take pull check checks checking
     right now moment second while latest recent recently update find out verify confirm read repeat again step
     help question questions anything else need further more most locate ask tell talk speak through give them again over quickly look
@@ -301,6 +303,7 @@ ENGLISH = Wording(
     takes_refund=_r(r"\b(?:the|that|this|your|those)\b(?: \w+){0,3} (?:refunds?|money|cash)\b(?! request)"),
     not_asked=_r(rf"\b{_GIFTS}|\b(?:send|ship|give|get) you\b(?! (?:the details|an? (?:email|text|link)))|\b(?:brand new|exclusive|invitation|special offer|on sale|sale events?)\b|^(?:did you know|isn't|aren't|wouldn't|won't|don't you|hasn't|how about|what about if|what if)\b"
                  rf"|\b(?:refund|money|paid|payment)\b.*\b(?:{_TIME}|arrives?|sent|approved|on its way)\b(?! be)"),
+    absent=_r(r"(?:(?:can't|cannot|can not|couldn't|could not|don't|do not) (?:find|see|have)|there(?:'s| is)(?: no|n't)|\bno)(?: an?| any| the)?(?: order)?(?: number| with the number)? (?P<id>[a-z]{1,5}-?\d{2,8})\b(?= (?:under|here|in|for|on|with|and)\b|[.,;]|$)"),
     done=_r(r"\b(?:consider it (?:done|sorted)|(?:it's|it is|that's|that is) (?:all )?(?:done|sorted|fixed|handled|"
             r"settled|taken care of)|all (?:set|sorted|taken care of)|make you whole|make (?:it|this) right|"
             r"you(?:'ll| will|'re| are)(?: be)? (?:get|getting|receive|receiving|have|covered))\b"),
@@ -310,6 +313,7 @@ ENGLISH = Wording(
         "executing": "I'm checking whether the refund went through.",
         "unknown": "I'm checking whether the refund went through.",
         "refused": "The refund request was declined.",
+        "too late": "It's too late for a refund, because the return window has closed.",
         "failed": "The refund didn't go through.",
         "succeeded": "The refund has gone through.",
     },

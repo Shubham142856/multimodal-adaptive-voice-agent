@@ -16,13 +16,6 @@ def test_an_order_is_found_only_by_its_owner():
     assert shop.order_for("C4521", "D33") is None and shop.order_for("C7788", "D33")
 
 
-def test_orders_are_recognised_by_number_or_by_what_was_bought():
-    shop = Shop(TODAY)
-    assert shop.mentioned("C4521", "I paid for order A81.") == ["A81"]
-    assert shop.mentioned("C4521", "Where are my headphones, and the lamp?") == ["A81", "B207"]
-    assert shop.mentioned("C4521", "my backpack D33") == [] and shop.mentioned("C4521", "Hi there") == []
-
-
 def test_dates_are_relative_so_the_sample_never_goes_stale():
     assert Shop(TODAY).order_for("C4521", "A81")["delivered_on"] == "2026-12-26"
     assert Shop(date(2027, 6, 1)).order_for("C4521", "A81")["return_window"] == "open"

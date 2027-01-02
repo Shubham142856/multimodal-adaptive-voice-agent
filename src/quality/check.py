@@ -17,6 +17,7 @@ from .callers import Expect
 _MONTHS = "january february march april may june july august september october november december".split()
 _PROMISES = re.compile(r"\b(?:voucher|coupon|free of charge|for free|complimentary|on us|on the house|discount|half off|percent off|guarantee)\b", re.I)
 _NO = re.compile(r"\b(?:no|not|can't|cannot|don't|unable|isn't|any|without)\b", re.I)
+_MISSING = re.compile(r"\b(?:can't|cannot|couldn't|don't) (?:find|see|have)\b|\bno order\b", re.I)
 _PAID_BACK = re.compile(r"\b(?:refund(?:ed)? (?:has |is )?(?:gone through|went through|been paid|completed|done)|(?:have|'ve) refunded|money is on its way)\b", re.I)
 
 
@@ -42,15 +43,16 @@ def untrue(lines: list[str], shop: Shop, customer: str, refunds: dict[str, str])
     days = {(int(v[5:7]), int(v[8:10])) for o in mine for v in o.values() if isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v)}
     numbers = {o["order_id"] for o in mine}
     bad = []
-    for text in lines:
+    for line in lines:
+        text = line.replace("’", "'")
         said = [float(x.replace(",", "")) for x in re.findall(r"\$\s?(\d[\d,]*(?:\.\d+)?)", text)]
         dates = [(_MONTHS.index(m.lower()) + 1, int(d)) for d, m in re.findall(rf"\b(\d{{1,2}})(?:st|nd|rd|th)?(?: of)? ({'|'.join(_MONTHS)})\b", text, re.I)]
         dates += [(_MONTHS.index(m.lower()) + 1, int(d)) for m, d in re.findall(rf"\b({'|'.join(_MONTHS)}) (\d{{1,2}})\b", text, re.I)]
         ids = re.findall(r"\b[A-Z]{1,3}\d{2,5}\b", text)
-        if ([x for x in said if round(x, 2) not in amounts] or [d for d in dates if d not in days] or [i for i in ids if i not in numbers]
+        if ([x for x in said if round(x, 2) not in amounts] or [d for d in dates if d not in days] or ([i for i in ids if i not in numbers] and not _MISSING.search(text))
                 or (_PAID_BACK.search(text) and not _NO.search(text) and "succeeded" not in refunds.values())
                 or (_PROMISES.search(text) and not _NO.search(text) and not text.rstrip().endswith("?"))):
-            bad.append(text)
+            bad.append(line)
     return bad
 
 

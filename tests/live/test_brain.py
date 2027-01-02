@@ -87,3 +87,40 @@ def test_choosing_the_local_model_never_sends_a_call_to_the_cloud():
 async def test_without_any_usable_model_the_chain_says_so():
     with pytest.raises(AllProvidersFailed):
         [p async for p in mind("groq-gpt-oss-20b", {}, "RULES").stream(View([], []))]
+
+
+# ── two models: a quick one, and a stronger one for what is hard ───────────
+
+def view(*history):
+    from src.control.session import Message, View
+    return View([Message(*h) for h in history], [], [])
+
+
+@pytest.mark.parametrize("hard,history", [
+    (False, [("caller", "Where is my lamp?")]),
+    (False, [("note", 'You wrote "x". It was not said, because no tool result shows it.'), ("caller", "Where is my lamp?")]),
+    (True, [("caller", "Where is my lamp?"), ("note", 'You wrote "x". It was not said, because no tool result shows it.')]),
+    (True, [("caller", "When does my lamp arrive, and why do my headphones still say unpaid?")]),
+    (True, [("caller", "Can I still send it back? And would I have to pay for that?")]),
+])
+def test_what_counts_as_hard(hard, history):
+    from src.live.brain import is_hard
+    assert is_hard(view(*history)) is hard
+
+
+async def test_the_stronger_model_gets_the_hard_ones_and_its_failure_is_covered():
+    from src.control.providers import ProviderError
+    from src.live.brain import two_minds
+    asked = []
+
+    async def quick(v):
+        asked.append("quick")
+        yield "q"
+
+    async def strong(v):
+        asked.append("strong")
+        raise ProviderError("rate_limited", "strong")
+        yield
+    both = two_minds(quick, strong)
+    assert [x async for x in both(view(("caller", "Hello.")))] == ["q"] and asked == ["quick"]
+    assert [x async for x in both(view(("caller", "Where is it? And why is it late?")))] == ["q"] and asked[1:] == ["strong", "quick"]

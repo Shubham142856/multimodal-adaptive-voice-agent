@@ -160,10 +160,16 @@ class CommitmentGate:
                 return r, text[cut.start():].lstrip(" ,;:")
         return None
 
+    @property
+    def cannot_confirm(self) -> str:
+        return self._words.cannot_confirm
+
     def state_line(self, evidence: EvidenceSet) -> str:
         """A sentence that is true because it is rendered from the record."""
         about = {evidence.about} if evidence.about else None
         state = next((f.value for f in evidence.trusted(about) if f.field == "refund"), None)
+        if state == "refused" and any(f.field == "return_window" and f.value == "closed" for f in evidence.trusted(about)):
+            state = "too late"                     # the rules said no, not a colleague, and there is a reason to give
         return self._words.state_lines.get(state, self._words.cannot_confirm)
 
     def _without_limits(self, text: str, claims: list[Claim]) -> list[Claim]:
@@ -218,7 +224,12 @@ class CommitmentGate:
             out.append(Claim(kind, span[0], span[1], s, fact))
 
         known = [f for f in all_facts if f.field in ("order_id", "reference")]
+        absent = {m.span("id") for m in w.absent.finditer(text)}
         for a, b, _ in named:
+            if (a, b) in absent:                   # "I can't find an order D33" holds if there is none
+                there = [f for f in all_facts if f.field in ("order_id", "reference", "heard_as") and str(f.value).upper() == text[a:b].upper()]
+                out.append(Claim("absent", a, b, Support.CONTRADICTED if there else Support.SUPPORTED, there[0].id if there else None))
+                continue
             compare("order", (a, b), known, lambda f, v=text[a:b].upper(): str(f.value).upper() == v)
         last: str | None = None                    # "order B207, the kettle": the item has to be the one behind the number
         for a, b in _parts(text, w):
@@ -338,7 +349,7 @@ class CommitmentGate:
             return False
 
 
-VALUES = frozenset({"order", "item", "amount", "percent", "date", "duration"})       # wrong wherever they stand, also in "I can't confirm ..."
+VALUES = frozenset({"order", "absent", "item", "amount", "percent", "date", "duration"})       # wrong wherever they stand, also in "I can't confirm ..."
 _WORDS = re.compile(r"(?<!')[^\W\d_]+(?:['-][^\W\d_]+)*|\d[\d.,:]*")
 
 

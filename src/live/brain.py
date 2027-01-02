@@ -11,12 +11,13 @@ not as a fallback.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
-from typing import Any, AsyncIterator
+from typing import Any, AsyncIterator, Callable
 
 import httpx
 
-from src.control.providers import FallbackChain, ProviderError
+from src.control.providers import AllProvidersFailed, FallbackChain, ProviderError
 from src.control.session import Call, Say, View
 
 SPEECH = """You are {me}, the voice assistant of {business}, on a phone call with {name}, who is signed in.
@@ -71,7 +72,7 @@ def conversation(view: View, rules: str) -> list[dict[str, Any]]:
             out.append({"role": "user" if m.role == "caller" else "assistant", "content": m.text})
     results: dict[tuple[str, str], dict[str, Any]] = {}
     for f in view.facts:
-        if f.source != "account":
+        if f.source not in ("account", "line"):            # known from the start, or about the sound of a number
             results.setdefault((f.source, f.subject), {})[f.field] = f.value
     for f in view.failures:
         results.setdefault((f.source, f.subject), {})["error"] = f.value
@@ -81,6 +82,36 @@ def conversation(view: View, rules: str) -> list[dict[str, Any]]:
             "name": name, "arguments": json.dumps({"order_id": subject.removeprefix("order:")})}}]})
         out.append({"role": "tool", "tool_call_id": f"call_{i}", "content": json.dumps(data, default=str)})
     return out
+
+
+_WHY = re.compile(r"\b(?:why|how come|what if|explain|difference)\b", re.I)
+
+
+def is_hard(view: View) -> bool:
+    """Worth half a second more: the quick model has just failed, or the caller asked several things at once."""
+    last = view.history[-1] if view.history else None
+    if last and last.role == "note" and last.text.startswith("You wrote "):
+        return True
+    said = next((m.text for m in reversed(view.history) if m.role == "caller"), "")
+    return said.count("?") > 1 or bool(_WHY.search(said)) and len(said.split()) > 9 or len(said.split()) > 30
+
+
+def two_minds(quick: Callable[[View], AsyncIterator[Any]], strong: Callable[[View], AsyncIterator[Any]]) -> Callable[[View], AsyncIterator[Any]]:
+    """The gate is the referee: what it refuses goes to the stronger model. If that one does not answer, the quick one does."""
+    async def ask(view: View) -> AsyncIterator[Any]:
+        if is_hard(view):
+            begun = False
+            try:
+                async for part in strong(view):
+                    begun = True
+                    yield part
+                return
+            except (ProviderError, AllProvidersFailed):
+                if begun:
+                    raise
+        async for part in quick(view):
+            yield part
+    return ask
 
 
 _KIND = {429: "rate_limited", 408: "timeout", 400: "refused", 401: "refused", 402: "refused", 403: "refused", 404: "refused"}
@@ -143,11 +174,15 @@ _QUICK = {"reasoning": {"enabled": False}, "provider": {"sort": "latency"}}
 # In the order in which they stand in for each other. Measured in docs/blueprint/07-status.md.
 MINDS = (
     Mind("groq-gpt-oss-20b", "GPT-OSS 20B on Groq", "groq", "openai/gpt-oss-20b", {"reasoning_effort": "low"}),
+    Mind("groq-gpt-oss-120b", "GPT-OSS 120B on Groq", "groq", "openai/gpt-oss-120b", {"reasoning_effort": "low"}),
     Mind("groq-qwen", "Qwen 3.8 27B on Groq", "groq", "qwen/qwen3.8-27b", {"reasoning_effort": "none"}),
     Mind("router-deepseek", "DeepSeek V4.1 Flash on OpenRouter", "openrouter", "deepseek/deepseek-v4.1-flash-1214", _QUICK),
     Mind("router-free", "Nemotron 3.5 on OpenRouter, free", "openrouter", "nvidia/nemotron-3.5-lightning:free",
          {"reasoning": {"enabled": False}}),
 )
+
+
+STRONGER = {"groq-gpt-oss-20b": "groq-gpt-oss-120b"}        # who takes over what is hard
 
 
 def mind(choice: str, keys: dict[str, str], rules: str, ollama: tuple[str, str] = ("http://localhost:11434", "llama3.2:1b"),
@@ -159,3 +194,10 @@ def mind(choice: str, keys: dict[str, str], rules: str, ollama: tuple[str, str] 
     usable = sorted((m for m in MINDS if keys.get(m.where)), key=lambda m: m.id != choice)
     return FallbackChain([(m.id, ChatModel(m.id, URL[m.where], keys[m.where], m.model, m.extra, rules, client, tools))
                           for m in usable], first_token_s=4.0)
+
+
+def thinker(choice: str, keys: dict[str, str], rules: str, **how: Any) -> Callable[[View], AsyncIterator[Any]]:
+    """What a call thinks with: the chosen model, and for what is hard a stronger one, if there is one."""
+    quick = mind(choice, keys, rules, **how).stream
+    other = STRONGER.get(choice)
+    return two_minds(quick, mind(other, keys, rules, **how).stream) if other else quick

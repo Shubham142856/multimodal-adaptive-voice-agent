@@ -127,11 +127,15 @@ class Session:
                  gate: CommitmentGate, ledger: ActionLedger, send: Callable[[dict[str, Any]], None],
                  send_audio: Callable[[str, bytes], None] = lambda clause_id, pcm: None, speculate: bool = True,
                  draft_from: float = 0.0, partial_every_ms: int | None = None,
-                 anticipate: Callable[[str], "list[Call]"] = lambda text: [], bridge_after_ms: int | None = None,
-                 notices: dict[str, tuple[Any, ...]] | None = None, opening: str = OPENING) -> None:
+                 anticipate: Callable[[str], "list[Call | Message]"] = lambda text: [], bridge_after_ms: int | None = None,
+                 notices: dict[str, tuple[Any, ...]] | None = None, opening: str = OPENING,
+                 dead_end: str | Callable[[], str] = "", settle_ms: int = 0) -> None:
         """draft_from: how finished a pause must sound (0 to 1) before a model call is spent on a draft.
         partial_every_ms: show the caller their words while they speak; costs one transcription each time.
         anticipate: lookups that the caller's words already call for. Done before the model is asked, they save a round trip.
+        It may also return notes for the model about what was understood.
+        dead_end: what to offer when nothing of a reply could be said.
+        settle_ms: an action is requested at the earliest this long after the caller's last sound. They may go on: "no, wait".
         bridge_after_ms: say "One moment." when nothing was ready this long after the caller finished.
         notices: harmless things the model may trigger, each with the line that is then true (call a colleague).
         A condition on the caller's words and the agent's last line may follow, with the line for when it does not hold."""
@@ -143,7 +147,8 @@ class Session:
         self._gate, self._ledger, self._send, self._speculate = gate, ledger, send, speculate
         self._send_audio, self._draft_from, self._partial_every = send_audio, draft_from, partial_every_ms
         self._anticipate, self._bridge_after, self._notices = anticipate, bridge_after_ms, notices or {}
-        self._opening = opening
+        self._opening, self._dead_end, self._settle = opening, dead_end, settle_ms
+        self.pauses: list[tuple[float | None, float, bool]] = []          # score, length, was it the end? To learn from
         self._heard = HeardLedger()
         self._loop = asyncio.get_running_loop()
         self._t0 = self._loop.time()
@@ -285,10 +290,12 @@ class Session:
 
     def _on_resumed(self, e: TurnEvent) -> None:
         self._emit("caller.resumed")
+        self.pauses.append((e.completion, e.silence_ms, False))
         self._show_words()
         self._drop_draft()
 
     def _on_turn_ended(self, e: TurnEvent) -> None:
+        self.pauses.append((e.completion, e.silence_ms, True))
         t = self._draft
         if t is None or t.speech_ms != e.speech_ms:
             self._drop_draft()
@@ -348,6 +355,8 @@ class Session:
         if t.line is not None:
             self._news.insert(0, t.line)
             return
+        if self.pauses and self.pauses[-1][2] and "speech_end" in t.trace.marks and t.audio:
+            self.pauses[-1] = (self.pauses[-1][0], self.now() - t.trace.marks["speech_end"], False)       # it was not the end after all
         if t.text is None:
             self._carry = t.audio                  # not even transcribed: transcribe it with what follows
         self._emit("agent.cancel", turn_id=t.id, heard="")
@@ -414,14 +423,27 @@ class Session:
             return                                 # a cough or a door: nobody asked anything
         if self.away:
             return                                 # written down for the record; the colleague answers
-        for call in self._anticipate(text):
-            if not self._known(call):
-                await self._call(t, call)
+        notes, looked = [], []
+        for x in self._anticipate(text):
+            if isinstance(x, Message):
+                notes.append(x)
+                continue
+            if x.tool in self._notices:            # nothing left to decide: the model is not asked
+                await self._with_voice(t, self._call(t, x))
+                return
+            looked.append(x)
+            if not self._known(x):
+                await self._call(t, x)
+        if len(looked) == 1:                       # the line may have bent the number, but this is the order that is meant
+            about = self._tools[looked[0].tool].subject(looked[0].args).removeprefix("order:")
+            self._publish(t, lambda: self.evidence.mention(about))
+        if notes:
+            self._publish(t, lambda: self.history.extend(notes))
         await t.worth_drafting.wait()
-        history = self.history if t.committed.is_set() or not text else [*self.history, Message("caller", text)]
+        history = self.history if t.committed.is_set() or not text else [*self.history, Message("caller", text), *notes]
         bridge = asyncio.ensure_future(self._bridge(t))
         try:
-            await self._with_voice(t, self._write(t, list(history)))
+            await self._with_voice(t, self._write(t, history))
         finally:
             _stop(bridge)
 
@@ -493,6 +515,9 @@ class Session:
     async def _write(self, t: _Turn, history: list[Message]) -> None:
         for _ in range(self.MAX_ROUNDS):
             if await self._round(t, history):
+                said = {x for x in t.planned.values() if x != MOMENT}
+                if self._dead_end and said == {self._gate.cannot_confirm}:
+                    await self._speak(t, self._dead_end() if callable(self._dead_end) else self._dead_end, fixed=True)
                 return
         raise ProviderError("bad_response", "model", f"still calling tools after {self.MAX_ROUNDS} rounds")
 
@@ -569,11 +594,15 @@ class Session:
         """True when this also answered the caller: a requested action is announced from the record."""
         if c.tool in self._actions or c.tool in self._notices:
             await t.committed.wait()                                 # a draft never asks for an action
+            if t.audio and (left := self._settle - (self.now() - t.trace.marks["speech_end"])) > 0:
+                await asyncio.sleep(left / 1000)
         if c.tool in self._notices:
             do, line, *only = self._notices[c.tool]                  # only: when it may be done, and what to say otherwise
             before = next((m.text for m in reversed(self.history) if m.role == "agent"), "")
             if only and not only[0](t.text or "", before):
                 line = only[1]
+            elif callable(line):                                     # what is said depends on what was so before
+                line, _ = line(), do()
             else:
                 do()
             await self._speak(t, line, fixed=True)
@@ -609,7 +638,7 @@ class Session:
             a = self._ledger.propose(kind, c.args, self.customer_id, t.id)
         except (PolicyRefusal, KeyError) as e:
             self.evidence.add_tool_failure(c.tool, subject, str(e), int(self.now()))
-            return self.evidence.add_tool_result("ledger", subject, {kind: "refused"}, int(self.now())), False, None
+            return self.evidence.add_tool_result("ledger", subject, {kind: "refused", **getattr(e, "facts", {})}, int(self.now())), False, None
         return [self._note_action(a)], True, a if a.state is State.PROPOSED else None
 
     def _note_action(self, a: Action) -> Fact:

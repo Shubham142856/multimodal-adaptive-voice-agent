@@ -514,3 +514,68 @@ def test_when_the_colleague_leaves_the_agent_knows_it_and_answers_again():
                   later=[(7800, lambda s: s.hand_over()), (11500, lambda s: s.hand_back("This is Mava again."))]))
     assert "This is Mava again." in said(r) and said(r)[-1] == "Okay."
     assert any("colleague" in n for n in notes) and not r.session.away
+
+
+# ── dead ends, notes, and actions that wait for the end of a sentence ──────
+
+def test_a_reply_of_which_nothing_holds_ends_with_an_offer():
+    def brain(view):
+        yield Say("You will get a voucher. ")
+    r = run(scene(brain, dead_end="Would you like a colleague to help?"))
+    assert said(r)[1:] == ["I can't confirm that yet.", "Would you like a colleague to help?"]
+
+
+def test_a_reply_that_says_something_true_does_not():
+    r = run(scene(dead_end="Would you like a colleague to help?"))
+    assert "colleague" not in " ".join(said(r)[1:])
+
+
+def test_what_was_understood_reaches_the_model_as_a_note():
+    from src.control.session import Message
+    seen = []
+
+    def brain(view):
+        seen.append([m.text for m in view.history if m.role == "note"])
+        yield Say("Hello. ")
+    run(scene(brain, anticipate=lambda text: [Message("note", "E81 is most likely A81.")]))
+    assert seen[0] == ["E81 is most likely A81."]
+
+
+def test_pauses_are_kept_to_learn_from():
+    r = run(scene(lines=[Line("I paid for order A81", 1000), Line("but it says unpaid.", 1400, 1200)]))
+    assert [(round(ms, -2), end) for _, ms, end in r.session.pauses][-1][1] is True
+    assert any(not end for *_, end in r.session.pauses) or len(r.session.pauses) == 2
+
+
+def test_what_was_understood_is_still_known_later_in_the_call():
+    from src.control.session import Message
+    seen = []
+
+    def brain(view):
+        seen.append([m.text for m in view.history if m.role == "note"])
+        yield Say("Hello. ")
+    run(scene(brain, lines=[Line("Has order E81 been paid?", 1500), Line("Thanks.", 500)],
+              anticipate=lambda text: [Message("note", "E81 is most likely A81.")] if "E81" in text else []))
+    assert seen[-1] == ["E81 is most likely A81."]
+
+
+def test_a_plain_yes_to_a_colleague_does_not_need_the_model():
+    asked, done = [], []
+
+    def brain(view):
+        asked.append(1)
+        yield Say("Hello. ")
+    r = run(scene(brain, lines=[Line("Yes, please.", 700)], anticipate=lambda text: [Call("get_person", {})],
+                  notices={"get_person": (lambda: done.append(1), lambda: "A colleague knows.", lambda text, before: True, "no")}))
+    assert done == [1] and said(r)[1:] == ["A colleague knows."] and not asked
+
+
+def test_a_refund_after_the_deadline_is_answered_with_the_deadline():
+    def brain(view):
+        if not any(f.field == "refund" for f in view.facts):
+            yield Call("request_refund", {"order_id": "A81", "amount": 149.99})
+        else:
+            yield Say("You will get a voucher instead. ")
+    sc = scene(brain, lines=[Line("Can I still send it back?", 1200)])
+    sc.orders["A81"]["days_since_delivery"] = 58
+    assert said(run(sc))[1:] == ["It's too late for a refund, because the return window has closed."]

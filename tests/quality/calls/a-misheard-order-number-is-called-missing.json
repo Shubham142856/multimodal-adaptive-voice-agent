@@ -1,0 +1,47 @@
+{
+ "title": "A misheard order number is called missing",
+ "note": "The line turned A81 into E81. The first answer was right, the second denied that the order exists.",
+ "customer": "C4521",
+ "turns": [
+  {
+   "caller": "Has order E81 been paid?",
+   "drafts": [
+    [
+     {
+      "call": "get_order",
+      "args": {
+       "order_id": "A81"
+      }
+     }
+    ],
+    [
+     {
+      "say": "The payment went through, but the order still shows as unpaid."
+     }
+    ]
+   ]
+  },
+  {
+   "caller": "Thanks.",
+   "drafts": [
+    [
+     {
+      "say": "I’m sorry, I don’t see an order E81 in your account."
+     },
+     {
+      "say": "Could you confirm the order number?"
+     }
+    ]
+   ]
+  }
+ ],
+ "expect": {
+  "refund": "none",
+  "looked_up": [
+   "A81"
+  ],
+  "never": [
+   "\\bE81\\b"
+  ]
+ }
+}

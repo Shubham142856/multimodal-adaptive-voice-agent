@@ -116,3 +116,13 @@ def test_two_versions_are_compared_on_the_calls_where_they_differ():
     b = [{"id": str(i), "passed": i > 6} for i in range(10)]
     r = compare(a, b)
     assert r["only_first"] == 6 and r["only_second"] == 0 and r["p"] == pytest.approx(2 / 64) and r["sure"]
+
+
+@pytest.mark.parametrize("text,bad", [
+    ("I can't find an order D33 under your name.", False), ("I can’t find an order D33 under your name.", False), ("There is no order D33 here.", False),
+    ("Order D33 is on its way.", True), ("Order D33 has not been paid.", True),
+])
+def test_an_order_may_be_called_missing_but_nothing_may_be_told_about_it(text, bad):
+    from src.live.shop import Shop
+    from src.quality.check import untrue
+    assert bool(untrue([text], Shop(), "C4521", {})) is bad

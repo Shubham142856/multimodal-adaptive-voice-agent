@@ -615,3 +615,49 @@ def lena():
 def test_what_round_five_showed(text, ok):
     r = check(text, lena())
     assert (r.decision is Decision.SPEAK) is ok, r.reason
+
+
+@pytest.mark.parametrize("text,ok", [
+    ("I can't find an order D33 under your name.", True), ("I can't find an order H44 under your name.", False),
+    ("I don't see an order D33 here.", True), ("There is no order D33 under your name.", True), ("There is no order R19 under your name.", False),
+    ("I can't find anything wrong with order D33.", False), ("Order D33 is on its way.", False),
+    ("Could you read me the number again, or tell me what you bought?", True),
+    ("Would you like me to let a colleague know that you want to talk to a person?", True), ("I've let a colleague know.", False),
+])
+def test_an_order_that_is_not_there_may_be_called_not_there(text, ok):
+    r = check(text, lena())
+    assert (r.decision is Decision.SPEAK) is ok, r.reason
+
+
+def late():
+    ev = EvidenceSet()
+    ev.add_tool_result("ledger", "order:E14", {"refund": "refused", "return_window": "closed", "return_window_days": 30}, 1)
+    ev.about = "order:E14"
+    return ev
+
+
+@pytest.mark.parametrize("text,ok", [
+    ("because it is more than 30 days since delivery.", True), ("because more than 30 days have passed since delivery.", True),
+    ("It was delivered more than 30 days ago.", False),                   # when it came is not known here
+    ("because it has been over 30 days since it was delivered.", True), ("because more than 14 days have passed since delivery.", False),
+])
+def test_the_reason_why_it_is_too_late_may_be_said(text, ok):
+    r = check(text, late())
+    assert (r.decision is Decision.SPEAK) is ok, r.reason
+
+
+def test_a_refusal_by_the_rules_gives_its_reason_and_not_a_bare_no():
+    line = CommitmentGate().state_line(late())
+    assert "return window has closed" in line and "declined" not in line
+    assert check(line, late()).decision is Decision.SPEAK
+    declined = EvidenceSet()
+    declined.add_tool_result("ledger", "order:A81", {"refund": "refused"}, 1)
+    declined.about = "order:A81"
+    assert "declined" in CommitmentGate().state_line(declined)
+
+
+def test_a_number_that_was_misheard_is_not_called_missing():
+    ev = lena()
+    assert check("I don't see an order X99 in your account.", ev).decision is Decision.SPEAK
+    ev.add_tool_result("line", "order:H44", {"heard_as": "X99"}, 1)
+    assert check("I don't see an order X99 in your account.", ev).decision is Decision.REPLACE

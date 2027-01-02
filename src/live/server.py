@@ -30,6 +30,7 @@ from src.control import protocol
 from .assistants import MEASURED, VOICES, Assistants, checked
 from .call import Desk, LiveCall, busy
 from .numbers import DAYS, Numbers, example, example_state
+from .patience import Patience
 from .record import Shelf
 from .shop import CUSTOMERS, Shop
 
@@ -67,7 +68,7 @@ def create_app(parts: Any, options: Options = Options()) -> FastAPI:
         options.data.mkdir(parents=True, exist_ok=True)
         ledger = shop.ledger(str(options.data / "ledger.sqlite3"))
         app.state.desk = Desk(shop, ledger, Shelf(options.keep), getattr(parts, "trouble", lambda: ""),
-                              Numbers(options.data / "numbers.sqlite3", options.numbers))
+                              Numbers(options.data / "numbers.sqlite3", options.numbers), Patience(options.data / "patience.json"))
         if hasattr(parts, "warm_up"):
             await parts.warm_up()
         yield

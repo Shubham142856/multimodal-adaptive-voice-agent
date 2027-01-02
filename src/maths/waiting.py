@@ -5,9 +5,10 @@ is wasted, or they are thinking, and answering now talks over them. The turn
 model gives the probability that they have finished; how long people pause in
 the middle of a sentence follows a lognormal distribution. So waiting ``t`` costs
 
-    P(finished) * t  +  P(not finished) * P(their pause is longer than t) * C
+    P(finished) * t  +  P(not finished) * P(their pause is longer than t + lead) * C
 
-where ``C`` is how many milliseconds of waiting one interruption is worth. The
+where ``lead`` is what the answer needs until its first sound: a caller who goes
+on in that time has not been interrupted. ``C`` is how many milliseconds of waiting one interruption is worth. The
 best ``t`` is the one with the lowest cost. There is nothing else to tune.
 """
 
@@ -62,8 +63,8 @@ class Pauses:
         return cls(math.exp(centre), math.sqrt(spread2))
 
 
-def expected_cost(wait_ms: float, finished: float, pauses: Pauses, interruption_ms: float) -> float:
-    return finished * wait_ms + (1 - finished) * pauses.longer_than(wait_ms) * interruption_ms
+def expected_cost(wait_ms: float, finished: float, pauses: Pauses, interruption_ms: float, lead_ms: float = 0) -> float:
+    return finished * wait_ms + (1 - finished) * pauses.longer_than(wait_ms + lead_ms) * interruption_ms
 
 
 @dataclass(frozen=True)
@@ -72,6 +73,7 @@ class Waiting:
     interruption_ms: float = 2500        # one interruption is as bad as this much extra silence
     least_ms: int = 200
     most_ms: int = 1800
+    lead_ms: float = 0                   # until an answer can be heard
     unknown: float = 0.65                # no score from the turn model: most pauses this long are the end
 
     def finished(self, score: float | None) -> float:
@@ -80,7 +82,7 @@ class Waiting:
 
     def ms(self, score: float | None) -> int:
         q = self.finished(score)
-        return min(range(self.least_ms, self.most_ms + 1, 10), key=lambda t: expected_cost(t, q, self.pauses, self.interruption_ms))
+        return min(range(self.least_ms, self.most_ms + 1, 10), key=lambda t: expected_cost(t, q, self.pauses, self.interruption_ms, self.lead_ms))
 
 
 def _phi(z: float) -> float:

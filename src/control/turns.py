@@ -20,6 +20,7 @@ import re
 from collections import deque
 from dataclasses import dataclass
 from enum import Enum
+from typing import Callable
 
 
 class Kind(str, Enum):
@@ -65,6 +66,7 @@ class TurnConfig:
     overlap_ms: int = 120
     overlap_release_ms: int = 300
     interrupt_ms: int = 600
+    wait: Callable[[float | None], float] | None = None     # from the turn model's score to the silence needed; replaces the three above
 
 
 _ACKS = {
@@ -141,6 +143,8 @@ class TurnMachine:
         c = self.cfg
         speech = f.speech_prob >= (c.stay_prob if self._onset or self._state is not _State.IDLE else c.start_prob)
         if speech:
+            if self._silence:
+                self._gap, self._gap_score = self._silence, self._completion
             self._silence = 0
             self._completion = None
         else:
@@ -188,7 +192,7 @@ class TurnMachine:
         if speech:
             if self._paused:
                 self._paused = False
-                return [TurnEvent(Kind.RESUMED, f.t_ms)]
+                return [TurnEvent(Kind.RESUMED, f.t_ms, silence_ms=self._gap, completion=self._gap_score)]
             return []
         out = []
         if not self._paused and self._silence >= c.pause_ms:
@@ -202,6 +206,8 @@ class TurnMachine:
 
     def required_silence_ms(self) -> float:
         c = self.cfg
+        if c.wait is not None:
+            return c.wait(self._completion)
         if self._completion is None:
             return c.default_silence_ms
         return c.max_silence_ms - (c.max_silence_ms - c.min_silence_ms) * self._completion
@@ -212,4 +218,5 @@ class TurnMachine:
         self._onset = self._speech = self._silence = 0
         self._paused = False
         self._completion: float | None = None
+        self._gap, self._gap_score = 0, None       # the pause that has just ended
         self._overlap_text = ""
